@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.2.3 (2026-12-21)
+
+- Fixed the defense elemental infusion stacking exploit: the +15% max HP bonus is now granted only once per defense (later throwables only swap the element).
+- Removed the fire-during-reload / infinite-ammo exploit: a reload can now only start with an empty magazine and firing is blocked while a reload is active. Shotgun, Bazooka, Rocket Launcher, Railgun, and Flamethrower reload times were cut in half to compensate.
+- Fixed the post-victory save/resume exploit: a finished run is flagged in saves and resumes continue into Endless+ instead of re-spawning the final boss and re-awarding its rewards.
+
 ## v2.2.2 (2026-12-20)
 
 - Reworked the original "REDLINE" boss theme into a heavier 108 BPM industrial doom arrangement in C Phrygian/tritone.
