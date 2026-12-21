@@ -2,7 +2,7 @@
 
 A free top-down browser zombie survival shooter with teams, inventory, turrets, perks, quests, and intense boss fights.
 
-**Current version:** v2.2.1 (build 2026-12-18)
+**Current version:** v2.2.2 (build 2026-12-20)
 
 ## Features
 
@@ -39,5 +39,5 @@ MIT License. See [LICENSE](LICENSE).
 
 ## Music
 
-- **"REDLINE"**: original in-code Web Audio synth boss theme (174 BPM), covered by the MIT License.
+- **"REDLINE"**: original in-code Web Audio industrial synth boss theme (108 BPM), covered by the MIT License.
 - **Third-party music credit (NOT covered by the MIT License):** "Cataclysm" by vesurion, used for the Alien Overlord boss.
