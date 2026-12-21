@@ -2,54 +2,42 @@
 
 A free top-down browser zombie survival shooter with teams, inventory, turrets, perks, quests, and intense boss fights.
 
-**Current version:** `v2.2.1` (build `2026-12-18`)
+**Current version:** v2.2.1 (build 2026-12-18)
 
 ## Features
 
-- **5 Game Modes:** Normal, Hard, Insane, Endless (escalating Apex rematches every 40 waves), and Quest mode.
-- **Weapons & Melee:** Upgradeable firearms, flamethrower, railgun, grenades, mines, and chargeable melee attacks.
-- **Inventory & Teams:** Pause anytime with `TAB` to manage loadouts, gear, and teammates.
-- **Turrets & Traps:** Persistent, breakable, upgradable, and targetable defenses with elemental infusion and glow tiers.
-- **Perks & Progression:** Level up perks including Reload Time, Move Speed/Stamina, and Engineering.
-- **Boss Fights & Weather:** Face Apex bosses and the Alien Overlord with dynamic storm weather and a Cannon-adaptive prism shield.
-- **Desktop & Mobile Support:** Full keyboard/mouse controls plus an auto-detected mobile twin-stick HUD (configurable in Settings).
+- **5 game modes:** Normal, Hard, Insane, Endless, and Quest.
+- **Weapons and melee:** upgradeable weapons and chargeable melee attacks.
+- **Inventory and teams:** press `TAB` to manage your loadout, gear, and teammates.
+- **Turrets and traps:** persistent, breakable, upgradable, and targetable defenses with elemental infusion and glow tiers.
+- **Perks:** Reload Time, Move Speed/Stamina, and Engineering.
+- **Boss fights:** Apex bosses and the Alien Overlord, with dynamic storm weather and the Cannon-adaptive prism shield.
+- **Desktop and mobile:** full keyboard/mouse controls plus a mobile twin-stick HUD.
 
-## How to Play
+## How to play
 
-Open `public/zombie-survival.html` (or `index.html`) in a modern browser, pick a mode and map, and press **PLAY**.
+Open `public/zombie-survival.html` directly in a browser, or enable GitHub Pages to play live. With the included Pages workflow, pushes to `main` publish the `public/` folder.
 
-A single-file compressed build is also included at `compressed/zombie-survival.html`.
+### Desktop controls
 
-### Controls (Desktop)
-
-| Key | Action |
+| Action | Control |
 | --- | --- |
-| `WASD` | Move |
-| `Shift` | Sprint |
-| `Space` | Dodge dash |
-| `1`–`5` | Switch weapon slots |
-| `Click` / Hold `Click` | Fire / Charge melee |
-| `R` | Reload |
-| `G` / `Right-Click` | Place mine / throw defense |
-| `E` | Interact / upgrade / infuse |
-| `T` | Cycle turret target mode |
-| `TAB` | Open Inventory & Teams (pauses game) |
-
-## Project Structure
-
-- `public/zombie-survival.html` — Main game file
-- `index.html` — Synced copy of the main game file
-- `compressed/zombie-survival.html` — Compressed single-file build
-- `music/` — Standalone music files
-- `LICENSE` — MIT license and third-party music credits
+| Move | `W`, `A`, `S`, `D` |
+| Sprint | `Shift` |
+| Dash | `Space` |
+| Weapon slots | `1`–`5` |
+| Fire / charge melee | Click / Hold Click |
+| Reload | `R` |
+| Mine / defense | `G` / Right-Click |
+| Interact / upgrade / infuse | `E` |
+| Turret target mode | `T` |
+| Inventory & Teams | `TAB` |
 
 ## License
 
-This project's code is released under the **MIT License (with Attribution & Originality Notice)** — see [`LICENSE`](./LICENSE) for full details.
+MIT License. See [LICENSE](LICENSE).
 
-## Third-Party Music Credits
+## Music
 
-The following music tracks are **not covered** by the MIT License and belong to their respective creators:
-
-- **"DECISIVE BATTLE"** by **AZALI**
-- **"Cataclysm"** by **vesurion**
+- **"REDLINE"**: original in-code Web Audio synth boss theme (174 BPM), covered by the MIT License.
+- **Third-party music credit (NOT covered by the MIT License):** "Cataclysm" by vesurion, used for the Alien Overlord boss.
