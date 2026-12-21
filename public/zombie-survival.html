@@ -849,7 +849,7 @@ Third-Party Music Credits (not covered by the MIT License above):
              children they stack at root level like #slotOverlay/#settingsModal always did. -->
         <button id="startPlayBtn" class="startBig">PLAY</button>
       </div>
-      <div id="menuVersionChip" style="position:absolute;left:50%;transform:translateX(-50%);bottom:10px;background:rgba(8,20,30,0.55);color:#d7e7f5;font-size:10px;font-weight:600;letter-spacing:0.6px;pointer-events:none;padding:2px 10px;border-radius:9px">v2.2.1</div>
+      <div id="menuVersionChip" style="position:absolute;left:50%;transform:translateX(-50%);bottom:10px;background:rgba(8,20,30,0.55);color:#d7e7f5;font-size:10px;font-weight:600;letter-spacing:0.6px;pointer-events:none;padding:2px 10px;border-radius:9px">v2.2.2</div>
     </div>
 
     <div id="perksModal">
@@ -1583,8 +1583,8 @@ buildMapVote();
 /* Build stamp: grep-able version marker. If the workspace ever reverts to an older
    snapshot, comparing this against the newest worklog entry instantly shows the loss,
    and scripts/restore_game.sh recovers from download/backups/ in one step. */
-const GAME_VERSION = 'v2.2.1';
-const GAME_BUILD = '2026-12-18';  /* v2.2.1: Audio bug fixes — truncated flamethrower loop crossfade for seamless wrap, stale flame stream cleanup on ended + src disconnect, 250ms ignition retrigger guard, and removed duplicate game-over sting call. (v2.2.0: Persistent breakable/upgradable/targetable turrets & traps with glow tiers; throwable-defense elemental infusion; Alien Overlord boss + storm weather; Move Speed/Stamina & Engineering perks; Dodge Dash + chargeable melee; full mobile twin-stick HUD with illustrated SVG action buttons & responsive portrait/landscape layouts.) */
+const GAME_VERSION = 'v2.2.2';
+const GAME_BUILD = '2026-12-20';  /* v2.2.2: Boss music rework — replaced third-party Apex boss track with original 108 BPM C Phrygian industrial synth theme "REDLINE", updated MIT license & music credits. (v2.2.1: Audio bug fixes — truncated flamethrower loop crossfade, stale flame stream cleanup, 250ms ignition retrigger guard, removed duplicate game-over sting call. v2.2.0: Persistent breakable/upgradable/targetable turrets & traps with glow tiers; throwable-defense elemental infusion; Alien Overlord boss + storm weather; Move Speed/Stamina & Engineering perks; Dodge Dash + chargeable melee; full mobile twin-stick HUD.) */
 const SETTINGS_DEFAULTS = {
   volume: 70,
   musicVolume: 70,
@@ -2730,23 +2730,41 @@ function startPauseMusic(){
   }, stepMs);
 }
 
-// ===== ORIGINAL SYNTH BOSS THEME: "REDLINE" (174 BPM, D minor) =====
-// 100% original Web Audio composition with lookahead scheduling so timing stays tight
-// even during heavy boss effects. No external audio files or third-party samples.
+// ===== ORIGINAL SYNTH BOSS THEME: "REDLINE" (108 BPM, C Phrygian / Tritone) =====
+// Slow, crushing, dark industrial doom boss theme with heavy WaveShaper distortion,
+// booming low-tuned drums, metallic anvil hits, sub-drops, and low brass power-chord riffs.
+// 100% original synthesis — no external audio files or third-party samples.
 let _bossSynthTimer = null;
 let _bossSynthBus = null;
 let _bossSynthLimiter = null;
 let _bossSynthNoise = null;
+let _bossBassDrive = null;
+let _bossLeadDrive = null;
 let _bossSynthStep = 0;
 let _bossSynthNextTime = 0;
 let _bossSynthActive = false;
 
 function _bossMtof(midi){ return 440 * Math.pow(2, (midi - 69) / 12); }
 
+function _makeDriveCurve(amount){
+  const n = 512;
+  const curve = new Float32Array(n);
+  for(let i = 0; i < n; i++){
+    const x = (i * 2) / n - 1;
+    curve[i] = Math.tanh(x * amount);
+  }
+  return curve;
+}
+
+function _ensureBossDriveCurves(){
+  if(!_bossBassDrive) _bossBassDrive = _makeDriveCurve(7.2);
+  if(!_bossLeadDrive) _bossLeadDrive = _makeDriveCurve(4.6);
+}
+
 function _ensureBossSynthNoise(){
   if(_bossSynthNoise || !audioCtx) return _bossSynthNoise;
   const sr = audioCtx.sampleRate;
-  const len = Math.floor(sr * 1.2);
+  const len = Math.floor(sr * 1.6);
   const buf = audioCtx.createBuffer(1, len, sr);
   const d = buf.getChannelData(0);
   for(let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -2765,101 +2783,138 @@ function _stopBossSynth(){
     try {
       const now = audioCtx ? audioCtx.currentTime : 0;
       oldBus.gain.cancelScheduledValues(now);
-      oldBus.gain.setTargetAtTime(0.0001, now, 0.012);
+      oldBus.gain.setTargetAtTime(0.0001, now, 0.015);
     } catch(e){}
     setTimeout(() => {
       try { oldBus.disconnect(); } catch(e){}
       try { if(oldLim) oldLim.disconnect(); } catch(e){}
-    }, 90);
+    }, 100);
   }
 }
 
 function _bsKick(bus, t, vel){
+  // Colossal low-tuned stomp kick with long booming weight
   const osc = audioCtx.createOscillator();
   const g = audioCtx.createGain();
   osc.type = 'sine';
-  osc.frequency.setValueAtTime(162, t);
-  osc.frequency.exponentialRampToValueAtTime(48, t + 0.055);
-  osc.frequency.exponentialRampToValueAtTime(36, t + 0.14);
+  osc.frequency.setValueAtTime(152, t);
+  osc.frequency.exponentialRampToValueAtTime(46, t + 0.065);
+  osc.frequency.exponentialRampToValueAtTime(29, t + 0.28);
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.62 * vel, t + 0.003);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+  g.gain.linearRampToValueAtTime(0.86 * vel, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
   osc.connect(g); g.connect(bus);
-  osc.start(t); osc.stop(t + 0.18);
+  osc.start(t); osc.stop(t + 0.34);
 
-  // Crisp punch click so the kick cuts through the bass
+  // Heavy leather/iron beater thump
   const c = audioCtx.createOscillator();
   const cg = audioCtx.createGain();
-  c.type = 'triangle';
-  c.frequency.setValueAtTime(2100, t);
-  c.frequency.exponentialRampToValueAtTime(240, t + 0.018);
-  cg.gain.setValueAtTime(0.18 * vel, t);
-  cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
+  c.type = 'sawtooth';
+  c.frequency.setValueAtTime(1600, t);
+  c.frequency.exponentialRampToValueAtTime(140, t + 0.025);
+  cg.gain.setValueAtTime(0.24 * vel, t);
+  cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
   c.connect(cg); cg.connect(bus);
-  c.start(t); c.stop(t + 0.025);
+  c.start(t); c.stop(t + 0.035);
+}
+
+function _bsSubDrop(bus, t, vel){
+  // Massive earthquake drop on section slams
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(98, t);
+  osc.frequency.exponentialRampToValueAtTime(26, t + 1.1);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.52 * vel, t + 0.014);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 1.25);
+  osc.connect(g); g.connect(bus);
+  osc.start(t); osc.stop(t + 1.3);
 }
 
 function _bsSnare(bus, t, vel, ghost){
-  const dur = ghost ? 0.055 : 0.135;
+  // Deep cavernous industrial snare + sharp crack
+  const dur = ghost ? 0.08 : 0.28;
   const nbuf = _ensureBossSynthNoise();
   if(nbuf){
     const src = audioCtx.createBufferSource();
     src.buffer = nbuf;
     const f = audioCtx.createBiquadFilter();
     f.type = 'bandpass';
-    f.frequency.setValueAtTime(ghost ? 2500 : 1950, t);
-    f.Q.value = ghost ? 1.4 : 0.8;
+    f.frequency.setValueAtTime(ghost ? 1900 : 1480, t);
+    f.Q.value = ghost ? 1.2 : 0.65;
     const g = audioCtx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime((ghost ? 0.11 : 0.34) * vel, t + 0.002);
+    g.gain.linearRampToValueAtTime((ghost ? 0.14 : 0.48) * vel, t + 0.003);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f); f.connect(g); g.connect(bus);
-    src.start(t, Math.random() * 0.4, dur + 0.01);
+    src.start(t, Math.random() * 0.45, dur + 0.02);
   }
   if(!ghost){
     const b = audioCtx.createOscillator();
     const bg = audioCtx.createGain();
     b.type = 'triangle';
-    b.frequency.setValueAtTime(220, t);
-    b.frequency.exponentialRampToValueAtTime(118, t + 0.065);
-    bg.gain.setValueAtTime(0.28 * vel, t);
-    bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.085);
+    b.frequency.setValueAtTime(176, t);
+    b.frequency.exponentialRampToValueAtTime(76, t + 0.095);
+    bg.gain.setValueAtTime(0.42 * vel, t);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
     b.connect(bg); bg.connect(bus);
-    b.start(t); b.stop(t + 0.09);
+    b.start(t); b.stop(t + 0.15);
+  }
+}
+
+function _bsAnvil(bus, t, vel){
+  // Cold iron metallic clang for heavy industrial dread
+  const freqs = [312, 468, 795, 1180];
+  for(let i = 0; i < freqs.length; i++){
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = i % 2 === 0 ? 'square' : 'triangle';
+    o.frequency.setValueAtTime(freqs[i], t);
+    o.frequency.exponentialRampToValueAtTime(freqs[i] * 0.96, t + 0.42);
+    const f = audioCtx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = freqs[i] * 1.1;
+    f.Q.value = 4.5;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime((0.08 / (i + 1)) * vel, t + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + (0.48 - i * 0.07));
+    o.connect(f); f.connect(g); g.connect(bus);
+    o.start(t); o.stop(t + 0.5);
   }
 }
 
 function _bsHat(bus, t, vel, open){
   const nbuf = _ensureBossSynthNoise();
   if(!nbuf) return;
-  const dur = open ? 0.12 : 0.032;
+  const dur = open ? 0.24 : 0.048;
   const src = audioCtx.createBufferSource();
   src.buffer = nbuf;
   const hp = audioCtx.createBiquadFilter();
   hp.type = 'highpass';
-  hp.frequency.setValueAtTime(open ? 6800 : 8200, t);
+  hp.frequency.setValueAtTime(open ? 4200 : 6200, t);
   const g = audioCtx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime((open ? 0.11 : 0.085) * vel, t + 0.002);
+  g.gain.linearRampToValueAtTime((open ? 0.13 : 0.08) * vel, t + 0.002);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(hp); hp.connect(g); g.connect(bus);
-  src.start(t, Math.random() * 0.6, dur + 0.01);
+  src.start(t, Math.random() * 0.65, dur + 0.02);
 }
 
 function _bsCrash(bus, t, vel){
   const nbuf = _ensureBossSynthNoise();
   if(!nbuf) return;
-  const dur = 0.95;
+  const dur = 1.45;
   const src = audioCtx.createBufferSource();
   src.buffer = nbuf;
   const f = audioCtx.createBiquadFilter();
   f.type = 'bandpass';
-  f.frequency.setValueAtTime(5200, t);
-  f.frequency.exponentialRampToValueAtTime(2400, t + dur);
+  f.frequency.setValueAtTime(3800, t);
+  f.frequency.exponentialRampToValueAtTime(1200, t + dur);
   f.Q.value = 0.45;
   const g = audioCtx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.20 * vel, t + 0.008);
+  g.gain.linearRampToValueAtTime(0.28 * vel, t + 0.008);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(f); f.connect(g); g.connect(bus);
   src.start(t, 0, dur + 0.02);
@@ -2873,310 +2928,314 @@ function _bsRiser(bus, t, dur, vel){
   src.loop = true;
   const f = audioCtx.createBiquadFilter();
   f.type = 'bandpass';
-  f.frequency.setValueAtTime(260, t);
-  f.frequency.exponentialRampToValueAtTime(4800, t + dur);
-  f.Q.value = 2.6;
+  f.frequency.setValueAtTime(140, t);
+  f.frequency.exponentialRampToValueAtTime(3600, t + dur);
+  f.Q.value = 3.0;
   const g = audioCtx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(0.20 * vel, t + dur * 0.94);
+  g.gain.exponentialRampToValueAtTime(0.24 * vel, t + dur * 0.94);
   g.gain.linearRampToValueAtTime(0.0001, t + dur);
   src.connect(f); f.connect(g); g.connect(bus);
   src.start(t); src.stop(t + dur + 0.02);
+
+  // Low ominous horn swell rising into the drop
+  const s = audioCtx.createOscillator();
+  const sg = audioCtx.createGain();
+  const sf = audioCtx.createBiquadFilter();
+  s.type = 'sawtooth';
+  s.frequency.setValueAtTime(_bossMtof(36), t);
+  s.frequency.exponentialRampToValueAtTime(_bossMtof(48), t + dur);
+  sf.type = 'lowpass';
+  sf.frequency.setValueAtTime(220, t);
+  sf.frequency.exponentialRampToValueAtTime(1400, t + dur);
+  sg.gain.setValueAtTime(0.0001, t);
+  sg.gain.exponentialRampToValueAtTime(0.11 * vel, t + dur * 0.92);
+  sg.gain.linearRampToValueAtTime(0.0001, t + dur);
+  s.connect(sf); sf.connect(sg); sg.connect(bus);
+  s.start(t); s.stop(t + dur + 0.02);
 }
 
 function _bsBass(bus, t, dur, midi, vel, cutoffHi){
+  _ensureBossDriveCurves();
   const freq = _bossMtof(midi);
+
+  // Crushing heavy distorted bass / guitar-stack roar with tight speaker-cab cap
   const f = audioCtx.createBiquadFilter();
   f.type = 'lowpass';
-  f.Q.value = 3.2;
-  f.frequency.setValueAtTime(cutoffHi || 980, t);
-  f.frequency.exponentialRampToValueAtTime(145, t + dur * 0.92);
+  f.Q.value = 3.8;
+  f.frequency.setValueAtTime(cutoffHi || 1150, t);
+  f.frequency.exponentialRampToValueAtTime(115, t + dur * 0.9);
+
+  const ws = audioCtx.createWaveShaper();
+  ws.curve = _bossBassDrive;
+
+  const cap = audioCtx.createBiquadFilter();
+  cap.type = 'lowpass';
+  cap.frequency.value = 1850;
 
   const g = audioCtx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.20 * vel, t + 0.005);
+  g.gain.linearRampToValueAtTime(0.28 * vel, t + 0.006);
+  g.gain.setValueAtTime(0.24 * vel, t + Math.max(0.015, dur * 0.72));
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
-  // Detuned twin saw + sub sine for gritty boss weight
   const o1 = audioCtx.createOscillator();
   o1.type = 'sawtooth';
   o1.frequency.setValueAtTime(freq, t);
-  o1.detune.value = -7;
+  o1.detune.value = -14;
 
   const o2 = audioCtx.createOscillator();
   o2.type = 'sawtooth';
   o2.frequency.setValueAtTime(freq, t);
-  o2.detune.value = 7;
+  o2.detune.value = 14;
 
+  // Clean sub-octave sine for earth-shaking bottom end
   const sub = audioCtx.createOscillator();
   const sg = audioCtx.createGain();
   sub.type = 'sine';
   sub.frequency.setValueAtTime(freq * 0.5, t);
   sg.gain.setValueAtTime(0.0001, t);
-  sg.gain.linearRampToValueAtTime(0.18 * vel, t + 0.006);
+  sg.gain.linearRampToValueAtTime(0.26 * vel, t + 0.008);
   sg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
-  o1.connect(f); o2.connect(f); f.connect(g); g.connect(bus);
+  o1.connect(f); o2.connect(f); f.connect(ws); ws.connect(cap); cap.connect(g); g.connect(bus);
   sub.connect(sg); sg.connect(bus);
   o1.start(t); o2.start(t); sub.start(t);
-  o1.stop(t + dur + 0.015); o2.stop(t + dur + 0.015); sub.stop(t + dur + 0.015);
+  o1.stop(t + dur + 0.02); o2.stop(t + dur + 0.02); sub.stop(t + dur + 0.02);
 }
 
-function _bsKeys(bus, t, dur, midi, vel, bright){
-  // Crisp neoclassical synth-piano pluck for fast arpeggios
+function _bsKeys(bus, t, dur, midi, vel, bellMode){
+  // Eerie tolling dark bell / low dissonant organ stab (zero bright arcade feel)
   const freq = _bossMtof(midi);
   const f = audioCtx.createBiquadFilter();
   f.type = 'lowpass';
-  f.Q.value = 1.4;
-  f.frequency.setValueAtTime(bright ? 4200 : 2800, t);
-  f.frequency.exponentialRampToValueAtTime(720, t + dur);
+  f.Q.value = bellMode ? 3.2 : 1.6;
+  f.frequency.setValueAtTime(bellMode ? 2400 : 1450, t);
+  f.frequency.exponentialRampToValueAtTime(280, t + dur);
 
   const g = audioCtx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.115 * vel, t + 0.004);
+  g.gain.linearRampToValueAtTime(0.11 * vel, t + 0.006);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
   const o1 = audioCtx.createOscillator();
-  o1.type = 'triangle';
+  o1.type = 'sawtooth';
   o1.frequency.setValueAtTime(freq, t);
 
   const o2 = audioCtx.createOscillator();
-  o2.type = 'sawtooth';
-  o2.frequency.setValueAtTime(freq * 2, t);
-  o2.detune.value = 5;
-  const o2g = audioCtx.createGain();
-  o2g.gain.value = 0.24;
+  o2.type = 'triangle';
+  o2.frequency.setValueAtTime(freq * (bellMode ? 1.504 : 0.5), t);
+  o2.detune.value = 9;
 
-  o1.connect(f); o2.connect(o2g); o2g.connect(f); f.connect(g); g.connect(bus);
+  o1.connect(f); o2.connect(f); f.connect(g); g.connect(bus);
   o1.start(t); o2.start(t);
   o1.stop(t + dur + 0.02); o2.stop(t + dur + 0.02);
 }
 
-function _bsLead(bus, t, dur, midi, vel, octaveDouble){
-  // Sharp detuned supersaw boss lead
+function _bsLead(bus, t, dur, midi, vel, heavyStack){
+  // Brutal low-brass / chainsaw power-chord riff (root + fifth + sub-octave)
+  _ensureBossDriveCurves();
   const freq = _bossMtof(midi);
   const f = audioCtx.createBiquadFilter();
   f.type = 'lowpass';
-  f.Q.value = 2.0;
-  f.frequency.setValueAtTime(3900, t);
-  f.frequency.exponentialRampToValueAtTime(1600, t + dur);
+  f.Q.value = 2.4;
+  f.frequency.setValueAtTime(heavyStack ? 2900 : 2100, t);
+  f.frequency.exponentialRampToValueAtTime(520, t + dur);
+
+  const ws = audioCtx.createWaveShaper();
+  ws.curve = _bossLeadDrive;
 
   const g = audioCtx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.072 * vel, t + 0.008);
-  g.gain.setValueAtTime(0.064 * vel, t + Math.max(0.012, dur * 0.72));
+  g.gain.linearRampToValueAtTime((heavyStack ? 0.115 : 0.095) * vel, t + 0.012);
+  g.gain.setValueAtTime((heavyStack ? 0.095 : 0.078) * vel, t + Math.max(0.02, dur * 0.78));
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
-  const detunes = [-11, 0, 11];
+  const detunes = [-16, 0, 16];
   for(let i = 0; i < detunes.length; i++){
     const o = audioCtx.createOscillator();
     o.type = 'sawtooth';
-    o.frequency.setValueAtTime(freq * 1.008, t);
-    o.frequency.exponentialRampToValueAtTime(freq, t + 0.018);
+    o.frequency.setValueAtTime(freq, t);
     o.detune.value = detunes[i];
     o.connect(f);
-    o.start(t); o.stop(t + dur + 0.02);
+    o.start(t); o.stop(t + dur + 0.03);
   }
-  if(octaveDouble){
-    const oh = audioCtx.createOscillator();
-    const og = audioCtx.createGain();
-    oh.type = 'square';
-    oh.frequency.setValueAtTime(freq * 2, t);
-    og.gain.value = 0.22;
-    oh.connect(og); og.connect(f);
-    oh.start(t); oh.stop(t + dur + 0.02);
+  // Power fifth (+7 st) always adds crushing metal weight
+  const op = audioCtx.createOscillator();
+  const opg = audioCtx.createGain();
+  op.type = 'sawtooth';
+  op.frequency.setValueAtTime(_bossMtof(midi + 7), t);
+  opg.gain.value = 0.45;
+  op.connect(opg); opg.connect(f);
+  op.start(t); op.stop(t + dur + 0.03);
+
+  if(heavyStack){
+    // Lower octave growl for boss-titan wall of sound
+    const ol = audioCtx.createOscillator();
+    const olg = audioCtx.createGain();
+    ol.type = 'square';
+    ol.frequency.setValueAtTime(freq * 0.5, t);
+    olg.gain.value = 0.35;
+    ol.connect(olg); olg.connect(f);
+    ol.start(t); ol.stop(t + dur + 0.03);
   }
-  f.connect(g); g.connect(bus);
+  f.connect(ws); ws.connect(g); g.connect(bus);
 }
 
 function _bsPad(bus, t, dur, midis, vel){
+  // Massive dark boss horn drone
   const f = audioCtx.createBiquadFilter();
   f.type = 'lowpass';
-  f.Q.value = 1.1;
-  f.frequency.setValueAtTime(620, t);
-  f.frequency.linearRampToValueAtTime(1350, t + dur * 0.55);
-  f.frequency.linearRampToValueAtTime(520, t + dur);
+  f.Q.value = 1.8;
+  f.frequency.setValueAtTime(220, t);
+  f.frequency.linearRampToValueAtTime(760, t + dur * 0.5);
+  f.frequency.linearRampToValueAtTime(190, t + dur);
 
   const g = audioCtx.createGain();
   g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(0.055 * vel, t + 0.14);
-  g.gain.setValueAtTime(0.048 * vel, t + dur * 0.75);
+  g.gain.linearRampToValueAtTime(0.095 * vel, t + 0.16);
+  g.gain.setValueAtTime(0.078 * vel, t + dur * 0.78);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
   for(let i = 0; i < midis.length; i++){
     const o = audioCtx.createOscillator();
     o.type = 'sawtooth';
     o.frequency.setValueAtTime(_bossMtof(midis[i]), t);
-    o.detune.value = (i % 2 === 0 ? -6 : 6);
+    o.detune.value = (i % 2 === 0 ? -10 : 10);
     o.connect(f);
-    o.start(t); o.stop(t + dur + 0.03);
+    o.start(t); o.stop(t + dur + 0.04);
   }
   f.connect(g); g.connect(bus);
 }
 
-// 32-bar arrangement in D minor:
-//   0–3:   Intro tension pulse + bright piano arp + riser
-//   4–11:  Drop A (breakbeat + driving bass + sharp synth melody)
-//   12–15: Breakdown (heartbeat kick + dark pad + rising piano arps + riser)
-//   16–23: Drop B (overdrive climax, double-time hats, octave lead)
-//   24–27: Bridge (syncopated staccato chase riff)
-//   28–31: Build & snare roll -> loops seamlessly back to Bar 4 (Drop A)
+// 16-bar crushing doom/industrial boss arrangement at 108 BPM in C Phrygian / Tritone:
+//   0–1:   Ominous Intro (distant bells + sub pulse + rising boss horn)
+//   2–5:   Drop A (heavy stomping beat + grinding C/Db bass + baritone power riff)
+//   6–7:   Dread Break (earthquake sub + tolling tritone bells + colossal riser)
+//   8–13:  Drop B (FULL CRUSH — heavy anvil hits, double stomps, titanic power-chord horn)
+//   14–15: Slam Build -> loops ruthlessly back to Bar 2 (Drop A)
 const _REDLINE_CHORDS = [
-  // [bassRoot, padChord, arpNotes(8)]
-  [38, [50, 53, 57, 62], [62, 65, 69, 74, 72, 69, 65, 64]], // Dm
-  [34, [46, 50, 53, 58], [58, 62, 65, 70, 69, 65, 62, 65]], // Bb
-  [36, [48, 52, 55, 60], [60, 64, 67, 72, 74, 72, 67, 64]], // C
-  [33, [45, 49, 52, 57], [57, 61, 64, 69, 67, 64, 61, 64]], // A (harmonic minor pull)
-  [38, [50, 53, 57, 62], [62, 65, 69, 74, 77, 74, 69, 65]], // Dm (high)
-  [41, [53, 57, 60, 65], [65, 69, 72, 77, 76, 72, 69, 65]], // F
-  [43, [55, 58, 62, 67], [67, 70, 74, 79, 77, 74, 70, 67]], // Gm
-  [33, [45, 49, 52, 55], [57, 61, 64, 69, 73, 76, 73, 69]], // A7 climb
+  // [bassRoot (C1/C2 area), padChord, bellNotes]
+  [36, [36, 43, 48, 51], [60, 61, 55, 54]], // Cm / b2 / tritone
+  [37, [37, 44, 49, 52], [61, 60, 56, 55]], // Db Phrygian crush
+  [36, [36, 42, 48, 51], [60, 54, 55, 49]], // C diminished/tritone dread
+  [31, [31, 38, 43, 49], [55, 56, 49, 48]], // G -> Db -> slams to C
 ];
 
-// 16-step melody motifs (null = rest, number = MIDI note)
-const _REDLINE_LEAD_A = [
-  [74,null,null,74, 77,null,76,74, 72,null,null,69, 74,null,76,null],
-  [70,null,null,70, 74,null,72,70, 69,null,null,65, 69,null,70,null],
-  [72,null,null,72, 76,null,74,72, 74,null,76,null, 79,null,76,null],
-  [73,null,76,null, 81,null,79,76, 74,null,73,null, 69,null,null,null],
+// Heavy, slow, deliberate power-chord riffs (null = let ring / heavy breath)
+const _REDLINE_RIFF_A = [
+  [48,null,null,48, null,null,49,null, 48,null,null,null, 42,null,43,null],
+  [49,null,null,48, null,null,43,null, 42,null,null,43, 49,null,48,null],
+  [48,null,null,48, null,null,54,null, 55,null,null,null, 49,null,48,null],
+  [43,null,48,null, 49,null,null,48, 42,null,null,null, 36,null,null,null],
 ];
 
-const _REDLINE_LEAD_B = [
-  [81,null,77,74, 81,null,82,81, 79,null,76,72, 79,null,77,76],
-  [77,null,74,70, 77,null,79,77, 76,null,72,69, 74,null,76,77],
-  [79,null,74,70, 82,null,81,79, 77,null,74,70, 79,null,82,null],
-  [81,null,76,73, 85,null,81,76, 86,null,85,81, 76,null,73,null],
+const _REDLINE_RIFF_B = [
+  [48,null,48,null, 49,null,48,null, 54,null,55,null, 49,null,48,null],
+  [49,null,49,null, 55,null,54,null, 49,null,48,null, 42,null,43,null],
+  [48,null,48,54, 55,null,48,null, 49,null,48,42, 43,null,48,null],
+  [55,null,54,null, 49,null,48,null, 42,null,43,null, 49,null,48,null],
 ];
 
 function _scheduleRedlineStep(bus, step, t, stepSec){
   const bar = Math.floor(step / 16);
   const s = step % 16;
-  const chordIdx = bar % 8;
-  const chord = _REDLINE_CHORDS[chordIdx];
+  const chord = _REDLINE_CHORDS[bar % 4];
   const root = chord[0];
-  const isIntro = bar < 4;
-  const isDropA = bar >= 4 && bar < 12;
-  const isBreak = bar >= 12 && bar < 16;
-  const isDropB = bar >= 16 && bar < 24;
-  const isChase = bar >= 24 && bar < 28;
-  const isBuild = bar >= 28;
+  const isIntro = bar < 2;
+  const isDropA = bar >= 2 && bar < 6;
+  const isBreak = bar >= 6 && bar < 8;
+  const isDropB = bar >= 8 && bar < 14;
+  const isBuild = bar >= 14;
 
-  // Crash impacts on section transitions
-  if(s === 0 && (bar === 4 || bar === 12 || bar === 16 || bar === 20 || bar === 24 || bar === 28)){
-    _bsCrash(bus, t, isDropB ? 1.05 : 0.85);
+  // Massive crash + sub-drop slams on section hits
+  if(s === 0 && (bar === 2 || bar === 6 || bar === 8 || bar === 12 || bar === 14)){
+    _bsCrash(bus, t, isDropB ? 1.2 : 1.0);
+    if(bar === 2 || bar === 6 || bar === 8) _bsSubDrop(bus, t, 1.1);
   }
-  // Sweeping risers into drops
-  if(s === 0 && (bar === 3 || bar === 15 || bar === 31)){
-    _bsRiser(bus, t, stepSec * 16, bar === 3 ? 0.72 : 0.95);
+  // Dread risers right before the heavy drops
+  if(s === 0 && (bar === 1 || bar === 7 || bar === 15)){
+    _bsRiser(bus, t, stepSec * 16, bar === 1 ? 0.9 : 1.1);
   }
-  // Dark pad harmony at bar start
-  if(s === 0 && (isBreak || isDropA || isDropB || isBuild)){
-    _bsPad(bus, t, stepSec * 15.8, chord[1], isBreak ? 1.15 : isDropB ? 0.85 : 0.65);
+  // Massive low horn pad bed
+  if(s === 0){
+    _bsPad(bus, t, stepSec * 15.8, chord[1], isBreak ? 1.25 : isDropB ? 1.05 : 0.85);
   }
 
-  // ----- DRUMS -----
+  // ----- DRUMS (heavy, slow, stomping industrial groove) -----
   if(isIntro){
-    if(s === 0 || s === 8) _bsKick(bus, t, 0.58);
-    if(s % 2 === 0) _bsHat(bus, t, s % 4 === 2 ? 0.8 : 0.45, false);
-    if(bar === 3){
-      if(s >= 8 && s % 2 === 0) _bsSnare(bus, t, 0.4 + (s - 8) * 0.08, false);
-      if(s >= 12) _bsSnare(bus, t, 0.65 + (s - 12) * 0.09, false);
-    }
+    if(s === 0 || s === 8) _bsKick(bus, t, 0.95);
+    if(bar === 0 && s === 0) _bsAnvil(bus, t, 0.9);
+    if(bar === 1 && s >= 8 && s % 2 === 0) _bsSnare(bus, t, 0.55 + (s - 8) * 0.06, false);
+    if(bar === 1 && s >= 12) _bsSnare(bus, t + stepSec * 0.5, 0.72, false);
   } else if(isBreak){
-    if(s === 0 || (bar % 2 === 1 && s === 10)) _bsKick(bus, t, 0.78);
-    if(s % 4 === 2) _bsHat(bus, t, 0.55, true);
-    if(bar === 15){
-      if(s % 2 === 0) _bsSnare(bus, t, 0.35 + s * 0.04, false);
-      if(s >= 12) _bsSnare(bus, t, 0.78 + (s - 12) * 0.06, false);
+    if(s === 0) _bsKick(bus, t, 1.08);
+    if(s === 8) _bsAnvil(bus, t, 0.95);
+    if(bar === 7){
+      if(s % 2 === 0) _bsSnare(bus, t, 0.5 + s * 0.04, false);
+      if(s >= 12) _bsSnare(bus, t + stepSec * 0.5, 0.88, false);
     }
   } else if(isBuild){
-    if(s % 4 === 0) _bsKick(bus, t, 0.88);
-    if(bar < 30){
-      if(s === 4 || s === 12) _bsSnare(bus, t, 0.85, false);
-      if(s % 2 === 1) _bsHat(bus, t, 0.7, false);
-    } else if(bar === 30){
-      if(s % 2 === 0) _bsSnare(bus, t, 0.5 + s * 0.03, false);
-      _bsHat(bus, t, 0.65, false);
+    if(s === 0 || s === 4 || s === 8 || s === 12) _bsKick(bus, t, 1.05);
+    if(s === 0 || s === 8) _bsAnvil(bus, t, 1.0);
+    if(bar === 14){
+      if(s === 4 || s === 12) _bsSnare(bus, t, 1.1, false);
+      if(s % 2 === 0) _bsHat(bus, t, 0.85, s === 14);
     } else {
-      // Bar 31 rapid climax snare roll
-      _bsSnare(bus, t, 0.55 + s * 0.03, s % 2 === 1 && s < 8);
+      // Bar 15 crushing war-drum build into loop
+      if(s % 2 === 0) _bsSnare(bus, t, 0.72 + s * 0.03, false);
+      if(s >= 10) _bsSnare(bus, t + stepSec * 0.5, 0.85, false);
     }
-  } else if(isChase){
-    // Tight punchy syncopated chase beat
-    if(s === 0 || s === 6 || s === 10) _bsKick(bus, t, 0.96);
-    if(s === 4 || s === 12) _bsSnare(bus, t, 1.0, false);
-    if(s === 7 || s === 9 || s === 15) _bsSnare(bus, t, 0.75, true);
-    _bsHat(bus, t, s % 2 === 0 ? 0.85 : 0.45, s === 14);
   } else {
-    // Classic high-speed DnB two-step breakbeat with breakcore ghost fills
-    const kickHit = (s === 0 || s === 10) || (isDropB && (bar % 2 === 1 && s === 6));
-    if(kickHit) _bsKick(bus, t, isDropB ? 1.04 : 0.94);
-    if(s === 4 || s === 12) _bsSnare(bus, t, isDropB ? 1.04 : 0.96, false);
-    // Ghost snares for frantic chopped groove
-    if(s === 7 || s === 9 || s === 15) _bsSnare(bus, t, isDropB ? 0.9 : 0.7, true);
-    if((bar % 4 === 3) && (s === 11 || s === 13 || s === 14)){
-      _bsSnare(bus, t, 0.58 + (s - 10) * 0.1, s === 11);
-    }
-    // Hats: 8ths in Drop A, blazing 16ths in Drop B
-    if(isDropB){
-      _bsHat(bus, t, s % 2 === 0 ? 0.92 : 0.48, s === 6 || s === 14);
-    } else if(s % 2 === 0){
-      _bsHat(bus, t, s % 4 === 2 ? 0.95 : 0.65, s === 14);
+    // Slow devastating stomp: huge kick, cavernous snare, metallic anvil clangs
+    const kickHit = isDropB
+      ? (s === 0 || s === 2 || s === 6 || s === 8 || s === 10 || s === 14)
+      : (s === 0 || s === 6 || s === 8 || (bar % 2 === 1 && s === 14));
+    if(kickHit) _bsKick(bus, t, isDropB ? 1.12 : 1.0);
+    if(s === 4 || s === 12) _bsSnare(bus, t, isDropB ? 1.15 : 1.02, false);
+    if(s === 15) _bsSnare(bus, t, 0.82, true);
+    if(isDropB && (s === 0 || s === 12)) _bsAnvil(bus, t, s === 0 ? 1.0 : 0.8);
+    if(isDropA && bar % 2 === 0 && s === 0) _bsAnvil(bus, t, 0.72);
+    if(s % 2 === 0) _bsHat(bus, t, s % 4 === 2 ? 0.95 : 0.62, s === 6 || s === 14);
+    // Heavy turnaround stomp fill every 4th bar
+    if(bar % 4 === 3 && s >= 12){
+      _bsSnare(bus, t, 0.85 + (s - 12) * 0.06, false);
     }
   }
 
-  // ----- BASS -----
+  // ----- GRINDING SUB & OVERDRIVEN BASS -----
   if(isIntro){
-    if(s % 4 === 0) _bsBass(bus, t, stepSec * 3.4, root, 0.68, 460 + bar * 90);
+    if(s === 0 || s === 8) _bsBass(bus, t, stepSec * 7.2, root, 0.88, 480);
   } else if(isBreak){
-    if(s === 0) _bsBass(bus, t, stepSec * 14, root, 0.62, 340);
+    if(s === 0) _bsBass(bus, t, stepSec * 14.5, root, 0.95, 360);
   } else if(isBuild){
-    if(s % 2 === 0) _bsBass(bus, t, stepSec * 1.65, s % 4 === 2 ? root + 12 : root, 0.78 + (bar - 28) * 0.08, 700 + (bar - 28) * 260);
-  } else if(isChase){
-    const hit = (s === 0 || s === 2 || s === 3 || s === 6 || s === 8 || s === 10 || s === 12 || s === 14);
-    if(hit){
-      const note = (s === 3 || s === 10 || s === 14) ? root + 12 : root;
-      _bsBass(bus, t, stepSec * 1.45, note, 0.96, 1380);
-    }
+    if(s % 2 === 0) _bsBass(bus, t, stepSec * 1.75, s === 14 ? root + 1 : root, 1.02, 850 + (bar - 14) * 380);
   } else {
-    // Driving octave bass pulse for Drop A & Drop B
     const bPat = isDropB
-      ? (s === 0 || s === 3 || s === 6 || s === 8 || s === 10 || s === 12 || s === 14 || s === 15)
-      : (s === 0 || s === 3 || s === 6 || s === 8 || s === 10 || s === 14);
+      ? (s === 0 || s === 2 || s === 4 || s === 6 || s === 8 || s === 10 || s === 12 || s === 14)
+      : (s === 0 || s === 3 || s === 6 || s === 8 || s === 12 || s === 14);
     if(bPat){
-      const oct = (s === 6 || s === 14 || s === 15) ? 12 : 0;
-      const bDur = (s === 0 || s === 10) ? stepSec * 2.5 : stepSec * 1.4;
-      _bsBass(bus, t, bDur, root + oct, isDropB ? 1.0 : 0.9, isDropB ? 1320 : 1020);
+      const note = (s === 14 && bar % 2 === 1) ? root + 1 : ((s === 6 && isDropB) ? root + 6 : root);
+      const bDur = isDropB ? stepSec * 1.85 : stepSec * 2.25;
+      _bsBass(bus, t, bDur, note, isDropB ? 1.12 : 1.0, isDropB ? 1420 : 1080);
     }
   }
 
-  // ----- NEOCLASSICAL KEYS ARPEGGIO -----
-  const arp = chord[2];
-  if(isIntro || isBreak || isBuild || (isDropA && bar % 2 === 0) || (isDropB && bar % 2 === 1)){
-    const arpIdx = (isBreak && bar % 2 === 1) ? (7 - (s % 8)) : (s % 8);
-    const playArp = isDropA || isDropB ? (s % 2 === 0) : true;
-    if(playArp){
-      const arpNote = arp[arpIdx] + ((isBreak && s >= 8) ? 12 : 0);
-      const aVel = isBreak ? 1.08 : isIntro ? 0.85 : 0.56;
-      _bsKeys(bus, t, stepSec * (playArp && (isDropA || isDropB) ? 1.8 : 1.35), arpNote, aVel, isBreak || isBuild);
-    }
+  // ----- EERIE TOLLING BELLS -----
+  if((isIntro || isBreak) && s % 4 === 0){
+    const bellNote = chord[2][(s / 4) % 4];
+    _bsKeys(bus, t, stepSec * 4.5, bellNote, isBreak ? 1.15 : 0.9, true);
   }
 
-  // ----- SUPERSAW LEAD MELODY -----
+  // ----- HEAVY BARITONE POWER-CHORD RIFF -----
   if(isDropA){
-    const m = _REDLINE_LEAD_A[bar % 4][s];
-    if(m !== null) _bsLead(bus, t, stepSec * 2.1, m, 0.88, false);
+    const m = _REDLINE_RIFF_A[bar % 4][s];
+    if(m !== null) _bsLead(bus, t, stepSec * 2.8, m, 1.0, false);
   } else if(isDropB){
-    const m = _REDLINE_LEAD_B[bar % 4][s];
-    if(m !== null) _bsLead(bus, t, stepSec * 2.0, m, 1.0, true);
-  } else if(isChase){
-    if(s === 0 || s === 3 || s === 6 || s === 8 || s === 10 || s === 12 || s === 14){
-      const chaseNote = arp[s % 8] + (s >= 8 ? 12 : 0);
-      _bsLead(bus, t, stepSec * 1.4, chaseNote, 0.82, s % 4 === 0);
-    }
+    const m = _REDLINE_RIFF_B[bar % 4][s];
+    if(m !== null) _bsLead(bus, t, stepSec * 2.3, m, 1.12, true);
   } else if(isBuild && s % 4 === 0){
-    const climb = 62 + (bar - 28) * 3 + Math.floor(s / 4);
-    _bsLead(bus, t, stepSec * 3.1, climb, 0.55 + (bar - 28) * 0.12, bar >= 30);
+    _bsLead(bus, t, stepSec * 3.4, 48 + (bar === 15 ? 1 : 0) + (s === 12 ? 6 : 0), 0.98, true);
   }
 }
 
@@ -3200,7 +3259,7 @@ function startBossMusic(resumePos){
     return;
   }
 
-  // Apex / normal boss: original custom Web Audio synth theme "REDLINE" (174 BPM)
+  // Apex / normal boss: original custom Web Audio synth theme "REDLINE" (108 BPM)
   if(_musicType === 'boss' && _activeBossKey === 'apex' && _bossSynthActive) return;
   const savedStep = resumePos ? _bossSynthStep : 0;
   stopMusic();
@@ -3211,25 +3270,25 @@ function startBossMusic(resumePos){
     try { audioCtx.resume(); } catch(e){}
   }
   _musicType = 'boss';
-  _musicTempo = 174;
+  _musicTempo = 108;
   _bossSynthStep = savedStep;
   _bossSynthActive = true;
 
   const bus = audioCtx.createGain();
-  bus.gain.value = 0.62;
+  bus.gain.value = 0.72;
   const lim = audioCtx.createDynamicsCompressor();
-  lim.threshold.value = -2.0;
-  lim.knee.value = 4.0;
-  lim.ratio.value = 12.0;
+  lim.threshold.value = -2.5;
+  lim.knee.value = 3.0;
+  lim.ratio.value = 14.0;
   lim.attack.value = 0.002;
-  lim.release.value = 0.08;
+  lim.release.value = 0.09;
   bus.connect(lim);
   lim.connect(_musicGain);
   _bossSynthBus = bus;
   _bossSynthLimiter = lim;
 
-  const stepSec = 60 / _musicTempo / 4; // 16th note (~0.0862s at 174 BPM)
-  const lookahead = 0.13;
+  const stepSec = 60 / _musicTempo / 4; // 16th note (~0.1389s at 108 BPM)
+  const lookahead = 0.16;
   _bossSynthNextTime = audioCtx.currentTime + 0.03;
 
   const pump = () => {
@@ -3238,17 +3297,17 @@ function startBossMusic(resumePos){
       return;
     }
     const now = audioCtx.currentTime;
-    if(_bossSynthNextTime < now - 0.15) _bossSynthNextTime = now + 0.02;
+    if(_bossSynthNextTime < now - 0.2) _bossSynthNextTime = now + 0.02;
     while(_bossSynthNextTime < now + lookahead){
       try { _scheduleRedlineStep(bus, _bossSynthStep, _bossSynthNextTime, stepSec); } catch(e){}
       _bossSynthStep++;
-      // Loop 32 bars back to Bar 4 (Drop A) so combat intensity stays high
-      if(_bossSynthStep >= 32 * 16) _bossSynthStep = 4 * 16;
+      // Loop 16 bars back to Bar 2 (Drop A) so the crushing stomp never stops
+      if(_bossSynthStep >= 16 * 16) _bossSynthStep = 2 * 16;
       _bossSynthNextTime += stepSec;
     }
   };
   pump();
-  _bossSynthTimer = setInterval(pump, 25);
+  _bossSynthTimer = setInterval(pump, 30);
 }
 
 // Fallback loop if the embedded Alien Overlord track fails to decode (or no Ogg/Opus support).
