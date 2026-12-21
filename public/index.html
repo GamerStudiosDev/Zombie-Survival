@@ -849,7 +849,7 @@ Third-Party Music Credits (not covered by the MIT License above):
              children they stack at root level like #slotOverlay/#settingsModal always did. -->
         <button id="startPlayBtn" class="startBig">PLAY</button>
       </div>
-      <div id="menuVersionChip" style="position:absolute;left:50%;transform:translateX(-50%);bottom:10px;background:rgba(8,20,30,0.55);color:#d7e7f5;font-size:10px;font-weight:600;letter-spacing:0.6px;pointer-events:none;padding:2px 10px;border-radius:9px">v2.2.2</div>
+      <div id="menuVersionChip" style="position:absolute;left:50%;transform:translateX(-50%);bottom:10px;background:rgba(8,20,30,0.55);color:#d7e7f5;font-size:10px;font-weight:600;letter-spacing:0.6px;pointer-events:none;padding:2px 10px;border-radius:9px">v2.2.3</div>
     </div>
 
     <div id="perksModal">
@@ -1583,8 +1583,8 @@ buildMapVote();
 /* Build stamp: grep-able version marker. If the workspace ever reverts to an older
    snapshot, comparing this against the newest worklog entry instantly shows the loss,
    and scripts/restore_game.sh recovers from download/backups/ in one step. */
-const GAME_VERSION = 'v2.2.2';
-const GAME_BUILD = '2026-12-20';  /* v2.2.2: Boss music rework — replaced third-party Apex boss track with original 108 BPM C Phrygian industrial synth theme "REDLINE", updated MIT license & music credits. (v2.2.1: Audio bug fixes — truncated flamethrower loop crossfade, stale flame stream cleanup, 250ms ignition retrigger guard, removed duplicate game-over sting call. v2.2.0: Persistent breakable/upgradable/targetable turrets & traps with glow tiers; throwable-defense elemental infusion; Alien Overlord boss + storm weather; Move Speed/Stamina & Engineering perks; Dodge Dash + chargeable melee; full mobile twin-stick HUD.) */
+const GAME_VERSION = 'v2.2.3';
+const GAME_BUILD = '2026-12-21';  /* v2.2.3: Fixed defense HP infusion stacking exploit (max HP bonus now granted once per defense), removed fire-during-reload / infinite-ammo exploit (reload now requires an empty magazine and blocks firing while reloading; Shotgun/Bazooka/Rocket Launcher/Railgun/Flamethrower reload times cut in half to compensate), fixed post-victory save/resume re-spawning the final boss and re-awarding its rewards (finished runs are flagged and continue into Endless+). (v2.2.2: Boss music rework — replaced third-party Apex boss track with original 108 BPM C Phrygian industrial synth theme "REDLINE", updated MIT license & music credits. (v2.2.1: Audio bug fixes — truncated flamethrower loop crossfade, stale flame stream cleanup, 250ms ignition retrigger guard, removed duplicate game-over sting call. v2.2.0: Persistent breakable/upgradable/targetable turrets & traps with glow tiers; throwable-defense elemental infusion; Alien Overlord boss + storm weather; Move Speed/Stamina & Engineering perks; Dodge Dash + chargeable melee; full mobile twin-stick HUD.) */
 const SETTINGS_DEFAULTS = {
   volume: 70,
   musicVolume: 70,
@@ -3754,7 +3754,7 @@ const state = {
     activeTeam:0
   },
   bullets:[], muzzleFx:[], railBeams:[], teslaArcs:[], turretTracers:[], zombies:[], turrets:[], throwables:[], fireZones:[], slowZones:[], fogPuffs:[], meleeFx:[], shockwaves:[], supplyCrates:[], wave:0, waveTime:30, spawnTimer:0, spawnInterval:1.0,
-  merchant:null, intermissionTime:15, storyActive:false, bossPhase:false, boss:null, extraBosses:[], bossSpawned:false, _isRematchBoss:false, _bossRematchTier:0, _firstVictoryWave:null, lastTime:0, maxWaves:60, spawnMultiplier:1.0,
+  merchant:null, intermissionTime:15, storyActive:false, bossPhase:false, boss:null, extraBosses:[], bossSpawned:false, _isRematchBoss:false, _bossRematchTier:0, _firstVictoryWave:null, runComplete:false, lastTime:0, maxWaves:60, spawnMultiplier:1.0,
   inIntermission:false, radarActive:false, exitZone:null, mapChunks: [], currentChunk:0,
   /* ===== DAY/NIGHT CYCLE (progressive — replaces the old discrete 'night' event) =====
      envTime advances continuously while the run is live; darkness is a smooth 0..1 curve
@@ -3790,19 +3790,19 @@ const state = {
 
 const WEAPONS = {
   Pistol:{name:'Pistol',damage:28,fireRate:0.35,ammo:12,mag:12,reloadTime:1.0,price:50},
-  Shotgun:{name:'Shotgun',damage:76,fireRate:1.0,ammo:6,mag:6,reloadTime:1.4,price:160},
+  Shotgun:{name:'Shotgun',damage:76,fireRate:1.0,ammo:6,mag:6,reloadTime:0.7,price:160},
   Rifle:{name:'Rifle',damage:42,fireRate:0.18,ammo:30,mag:30,reloadTime:2.1,price:300},
   AK:{name:'AK-47',damage:20,fireRate:0.12,ammo:30,mag:30,reloadTime:2.2,price:300},
-  Bazooka:{name:'Bazooka',damage:300,fireRate:0.9,ammo:2,mag:2,reloadTime:1.4,price:500},
-  RocketLauncher:{name:'Rocket Launcher',damage:450,fireRate:1.1,ammo:5,mag:5,reloadTime:1.8,price:750,explosionRadius:110},
+  Bazooka:{name:'Bazooka',damage:300,fireRate:0.9,ammo:2,mag:2,reloadTime:0.7,price:500},
+  RocketLauncher:{name:'Rocket Launcher',damage:450,fireRate:1.1,ammo:5,mag:5,reloadTime:0.9,price:750,explosionRadius:110},
   Katana:{name:'Katana',damage:400,fireRate:0,ammo:0,mag:0,reloadTime:0,price:400,cooldown:1.4,melee:true,meleeRadius:109,meleeHitsMin:2,meleeHitsMax:3},
   Machete:{name:'Machete',damage:130,fireRate:0,ammo:0,mag:0,reloadTime:0,price:220,cooldown:0.5,melee:true,meleeRadius:99,meleeHitsMin:1,meleeHitsMax:2},
   FireAxe:{name:'Fire Axe',damage:360,fireRate:0,ammo:0,mag:0,reloadTime:0,price:520,cooldown:1.1,melee:true,meleeRadius:112,meleeHitsMin:3,meleeHitsMax:3},
   Spear:{name:'Spear',damage:250,fireRate:0,ammo:0,mag:0,reloadTime:0,price:480,cooldown:0.75,melee:true,meleeRadius:145,meleeHitsMin:2,meleeHitsMax:2,meleeArc:0.55},
   Sledge:{name:'Sledgehammer',damage:720,fireRate:0,ammo:0,mag:0,reloadTime:0,price:640,cooldown:1.5,melee:true,meleeRadius:86,meleeHitsMin:8,meleeHitsMax:8},
   MashShuffle:{name:'MashShuffle',damage:280,fireRate:0.55,ammo:5,mag:5,reloadTime:1.8,price:650,multi:true,splashRadius:72},
-  Flamethrower:{name:'Flamethrower',damage:20,fireRate:0.065,ammo:100,mag:100,reloadTime:1.9,price:460},
-  Railgun:{name:'Railgun',damage:360,fireRate:1.2,ammo:4,mag:4,reloadTime:2.0,price:950},
+  Flamethrower:{name:'Flamethrower',damage:20,fireRate:0.065,ammo:100,mag:100,reloadTime:0.9,price:460},
+  Railgun:{name:'Railgun',damage:360,fireRate:1.2,ammo:4,mag:4,reloadTime:1.0,price:950},
   Cannon:{name:'High-Output Cannon',damage:1500,fireRate:0.5,ammo:3,mag:3,reloadTime:0.8,reloadTimeOverheat:1.5,price:3000,explosionRadius:130,overheat:false,_overheatTimer:0}
 };
 
@@ -5706,6 +5706,7 @@ function performManualReload(){ const w = getCurrentWeapon(); if(!w || w.isItem)
     }
     return;
   }
+  if(w.mag > 0) return; /* v2.2.3: a reload may only start with an empty magazine — starting it with rounds left let players fire the remaining rounds during the reload (infinite ammo). */
   const rtMult = 1 - getReloadReduction();
   w._reloading = true; w._reloadStart = performance.now()/1000; w._reloadDuration = (w.reloadTime || 1.0) * rtMult; playReloadSound(); updateWeaponInfo(); }
 function releaseMeleeCharge(w){
@@ -5876,6 +5877,7 @@ function attemptShoot(){
     }
     return;
   }
+  if(w._reloading) return; /* v2.2.3: no firing while a reload is active (removed the fire-during-reload / infinite-ammo exploit). */
   state.stats.shots++;
   if(typeof w.mag !== 'undefined' && typeof w.ammo !== 'undefined' && w.ammo > 0 && w.mag <= 0){ performManualReload(); return; }
   let angle = Math.atan2(mouse.y-state.player.y, mouse.x-state.player.x);
@@ -7501,15 +7503,21 @@ function tryInteractDefense(){
         state.player.teams[state.player.activeTeam].slots[state.player.weaponIndex] = null;
         cleanupTeamSlots();
       }
+      const firstInfusion = !obj.mod;
       obj.mod = w.id;
-      const oldMax = obj.maxHp || 420;
-      const newMax = Math.round(oldMax * 1.15);
-      const gain = Math.max(20, newMax - oldMax);
-      obj.maxHp = newMax;
-      obj.hp = Math.min(newMax, (obj.hp !== undefined ? obj.hp : oldMax) + gain);
+      if(firstInfusion){
+        /* v2.2.3: the +15% max HP bonus is granted only on the FIRST infusion.
+           Re-infusing with a different throwable only swaps the element —
+           no further maxHp stacking (the infinite defense HP exploit). */
+        const oldMax = obj.maxHp || 420;
+        const newMax = Math.round(oldMax * 1.15);
+        const gain = Math.max(20, newMax - oldMax);
+        obj.maxHp = newMax;
+        obj.hp = Math.min(newMax, (obj.hp !== undefined ? obj.hp : oldMax) + gain);
+      }
       try{ playUpgradeChime(); }catch(e){}
       const modNames = { frag:'Shrapnel', molotov:'Incendiary', cryo:'Cryo' };
-      showEventBanner(`${modNames[w.id] || w.id} Infused on ${def.name}! (+15% HP)`, '#0f5132');
+      showEventBanner((firstInfusion ? `${modNames[w.id] || w.id} Infused on ${def.name}! (+15% HP)` : `${modNames[w.id] || w.id} swapped on ${def.name}!`), '#0f5132');
       updateWeaponInfo();
       if(state.invOpen) renderInventoryMenu(currentInvTab);
       saveCurrentSlot();
@@ -8834,6 +8842,8 @@ function triggerVictory(){
   setWaveCoins(oldCoins + coinsAwarded);
   updatePerksButton();
   state._firstVictoryWave = state.wave;
+  state.runComplete = true; /* v2.2.3: mark the run as finished so a post-victory save can't re-spawn the final boss / re-award its rewards. */
+  state.bossSpawned = false;
   state.running = false;
   state.bossPhase = false;
   state.boss = null;
@@ -13610,6 +13620,7 @@ function buildSaveSnapshot(name){ return {
   mode:state.mode,
   endlessPlus: !!state.endlessPlus,
   firstVictoryWave: state._firstVictoryWave || null,
+  runComplete: !!state.runComplete,
   maxWaves: state.maxWaves,
   map:selectedMap,
   // Save intermission/wave state so resume restores correctly
@@ -13630,7 +13641,7 @@ function buildSaveSnapshot(name){ return {
   savedAt:Date.now()
 }; }
 function applySaveSnapshot(snap){ /* HARDENING (audit C3): startSlot hides the slot overlay BEFORE applying the snapshot, so any TypeError here (corrupted teams/armory/items/activeTeam from a tampered or damaged save) soft-bricked the session on every Continue click. Every field is now type/range checked; valid saves behave exactly as before. */
-  const numOr=(v,def)=>(typeof v==='number'&&isFinite(v))?v:def; if(!snap||typeof snap!=='object'||Array.isArray(snap))snap={};
+  const numOr=(v,def)=>(typeof v==='number'&&isFinite(v))?v:def; if(!snap||typeof snap!=='object'||Array.isArray(snap))snap={}; state.runComplete = !!(snap.runComplete);
   state.player.money=numOr(snap.money,0);state.player.score=numOr(snap.score,0);
   state.player.maxHp=(typeof snap.maxHp==='number'&&isFinite(snap.maxHp)&&snap.maxHp>0)?snap.maxHp:100;
   state.player.hp=(typeof snap.hp==='number'&&isFinite(snap.hp)&&snap.hp>0)?Math.min(state.player.maxHp, snap.hp):state.player.maxHp;
@@ -13642,13 +13653,14 @@ function applySaveSnapshot(snap){ /* HARDENING (audit C3): startSlot hides the s
   state.player.activeTeam=(snap.activeTeam===0||snap.activeTeam===1||snap.activeTeam===2)?snap.activeTeam:0;
   // WAVE: if saved during intermission, keep wave as-is (we won't call startWave).
   // If saved during a wave, decrement by 1 (startWave will increment it back).
-  if(snap.inIntermission){
-    state.wave = Math.max(0, numOr(snap.wave, 1)); /* HARDENING (audit C3): raw (snap.wave||1)-1 produced NaN for non-numeric strings, breaking wave progression forever. */
+  if(snap.runComplete || snap.inIntermission){
+    state.wave = Math.max(0, numOr(snap.wave, 1)); /* v2.2.3: a finished run keeps its wave; no decrement. */
   } else {
     state.wave = Math.max(0, numOr(snap.wave, 1) - 1);
   }
   selectedMode=DIFFICULTY[snap.mode]?snap.mode:'normal';selectedMap=MAPS.some(m=>m.name===snap.map)?snap.map:'Downtown';selectedMapLabel.innerText=selectedMap; /* HARDENING (audit C3): a bogus mode/map from a corrupted save crashed startGame (DIFFICULTY[mode].maxWaves -> undefined) or loaded a nameless map layout. */
   state._savedEndlessPlus = !!(snap.endlessPlus || snap.maxWaves === 9999 || (selectedMode !== 'endless' && snap.bossSpawned && numOr(snap.wave, 1) > (DIFFICULTY[selectedMode]?.maxWaves || 60)));
+  if(state.runComplete) state._savedEndlessPlus = true; /* v2.2.3: a finished-run save continues into Endless+ on resume (same as the victory overlay's Continue button). */
   state._firstVictoryWave = (typeof snap.firstVictoryWave === 'number' && isFinite(snap.firstVictoryWave)) ? snap.firstVictoryWave : null;
   // Restore Max HP upgrade purchase count (clamped to shop cap [0, 15])
   state.player._maxHpPurchases = Math.max(0, Math.min(15, Math.floor(numOr(snap.maxHpPurchases, 0))));
@@ -13768,7 +13780,7 @@ function deleteActiveSlot(){ if(activeSlotIndex!==null){deleteSlot(activeSlotInd
 function escapeHtml(str){ /* HARDENING (audit C4): the textNode trick escapes < > & but NOT quotes, so any value placed inside a double-quoted HTML attribute (team names, slot meta) could break out of the attribute. Escape quotes as well. */ const d=document.createElement('div');d.appendChild(document.createTextNode(String(str)));return d.innerHTML.replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 
 function openSlotScreen(){ const slots=loadAllSlots(); const list=document.getElementById('slotList'); list.innerHTML=''; for(let i=0;i<3;i++){ const data=slots[i]||null; const row=document.createElement('div'); row.className='slotRow'+(data?'':' empty'); if(data){ const wepNames=(Array.isArray(data.armory)?data.armory:[]).filter(w=>w&&typeof w==='object'&&typeof w.name==='string').map(w=>escapeHtml(weaponDisplayName(w))).join(', '); /* HARDENING (audit C2): corrupted armory (non-array or null entries) threw TypeError and bricked the whole slot screen; weapon names from a tampered save were also injected into innerHTML unescaped. */ row.innerHTML=`<div class="slotIcon">💾</div><div class="slotInfo"><div class="slotName">${escapeHtml(data.name)}</div><div class="slotMeta">Wave ${escapeHtml(data.wave||1)} · $${escapeHtml(data.money||0)} · ${wepNames}</div></div><button class="slotPlayBtn" data-idx="${i}">▶ Continue</button><button class="slotDeleteBtn" data-idx="${i}">🗑</button>`; row.querySelector('.slotPlayBtn').addEventListener('click',()=>startSlot(i,data)); row.querySelector('.slotDeleteBtn').addEventListener('click',(e)=>{e.stopPropagation(); showConfirmModal('Delete Save Slot', 'Delete "'+String(data.name)+'"? This cannot be undone.', ()=>{ deleteSlot(i); openSlotScreen(); }, 'Delete');}); } else { row.innerHTML=`<div class="slotIcon">➕</div><div class="slotInfo"><div class="slotName" style="color:#9ab">Empty Slot ${i+1}</div><input class="slotNameInput" placeholder="Name (optional)" id="slotInput${i}" /></div><button class="slotPlayBtn" data-idx="${i}">▶ New Game</button>`; row.querySelector('.slotPlayBtn').addEventListener('click',()=>{const n=(document.getElementById('slotInput'+i)?.value.trim())||'Slot '+(i+1); startSlot(i,null,n);}); } list.appendChild(row); } document.getElementById('slotOverlay').style.display='flex'; updateControlsTransparency(); }
-function startSlot(idx,existingData,newName){ activeSlotIndex=idx; document.getElementById('slotOverlay').style.display='none'; updateControlsTransparency(); try{ensureAudio();if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();}catch(e){} if(existingData){ applySaveSnapshot(existingData); startGame(true); } else { state._savedEndlessPlus=false; state._firstVictoryWave=null; state._savedInIntermission=false; state._savedBossSpawned=false; state._savedIsRematchBoss=false; state._savedBossRematchTier=0; state._savedActiveEvent=null; state._savedEventTimer=0; state._savedTurrets=null; state._savedTraps=null; writeSlotSaveData(idx,{name:newName,wave:1,money:0,score:0,hp:100,maxHp:100,armory:[JSON.parse(JSON.stringify(WEAPONS.Pistol))],items:[],teams:[{name:'Team 1',slots:['Pistol',null,null,null,null]},{name:'Team 2',slots:[null,null,null,null,null]},{name:'Team 3',slots:[null,null,null,null,null]}],activeTeam:0,mode:selectedMode,endlessPlus:false,map:selectedMap,savedAt:Date.now()}); startGame(false); } }
+function startSlot(idx,existingData,newName){ activeSlotIndex=idx; document.getElementById('slotOverlay').style.display='none'; updateControlsTransparency(); try{ensureAudio();if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();}catch(e){} if(existingData){ applySaveSnapshot(existingData); startGame(true); } else { state._savedEndlessPlus=false; state._firstVictoryWave=null; state._savedInIntermission=false; state._savedBossSpawned=false; state._savedIsRematchBoss=false; state._savedBossRematchTier=0; state._savedActiveEvent=null; state._savedEventTimer=0; state._savedTurrets=null; state._savedTraps=null; state.runComplete=false; writeSlotSaveData(idx,{name:newName,wave:1,money:0,score:0,hp:100,maxHp:100,armory:[JSON.parse(JSON.stringify(WEAPONS.Pistol))],items:[],teams:[{name:'Team 1',slots:['Pistol',null,null,null,null]},{name:'Team 2',slots:[null,null,null,null,null]},{name:'Team 3',slots:[null,null,null,null,null]}],activeTeam:0,mode:selectedMode,endlessPlus:false,map:selectedMap,savedAt:Date.now()}); startGame(false); } }
 document.getElementById('slotBackBtn').addEventListener('click',()=>{document.getElementById('slotOverlay').style.display='none';startOverlay.style.display='flex';updateControlsTransparency();});
 
 /* ---------------------- GAME LOOP ---------------------- */
@@ -13806,6 +13818,7 @@ document.getElementById('victoryContinueBtn').addEventListener('click', () => {
   document.getElementById('victoryOverlay').style.display = 'none';
   // Continue into endless+ mode
   state.endlessPlus = true;
+  state.runComplete = false; /* v2.2.3: the run continues, so it's no longer "finished". */
   state.maxWaves = 9999;
   state.bossPhase = false;
   state.bossSpawned = false;
