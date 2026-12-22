@@ -33,8 +33,6 @@ Third-Party Music Credits (not covered by the MIT License above):
   <meta name="description" content="Top-down zombie survival shooter with inventory, team loadouts, perks, quests, and wave progression." />
   <meta property="og:title" content="Zombie Survival — Inventory & Teams" />
   <meta property="og:description" content="Top-down zombie survival shooter with inventory, team loadouts, perks, quests, and wave progression." />
-  <script data-goatcounter="https://gamedevstudios.goatcounter.com/count"
-          async src="https://gc.zgo.at/count.js"></script>
   <style>
     :root{--bg:#fbfdff;--panel:#ffffff;--accent:#0077cc;--accent2:#00bfa5;--muted:#274552;--danger:#ff4d4f}
     html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:linear-gradient(180deg,#f6feff 0%,#e6f9ff 100%);color:var(--muted);overflow-x:auto;-webkit-tap-highlight-color:transparent}
@@ -481,6 +479,7 @@ Third-Party Music Credits (not covered by the MIT License above):
       body.touch-controls-on.in-run .touch-act-btn.dash svg{width:29px;height:29px}
     }
   </style>
+<script data-goatcounter="https://gamedevstudios.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
   <div class="wrap">
@@ -7928,8 +7927,25 @@ function checkBossDeaths(){
 }
 
 /* ===== ALIEN OVERLORD: RIFT SHIELD ===== */
+const _RIFT_RADIUS = 58;
+const _RIFT_CHARGE_TIME = 0.95;
+const _RIFT_OPEN_TIME = 16;
+const _RIFT_BREAK_FRAC = 0.40;
 function _riftShielded(boss){
   return !!(boss && boss._guard && !(boss._open > 0));
+}
+function _riftBurst(x, y, colorA, colorB, count){
+  if(!state.meleeFx || state.meleeFx.length >= fxCap(140)) return;
+  for(let i = 0; i < count; i++){
+    const a = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+    const sp = 65 + Math.random() * 145;
+    state.meleeFx.push({
+      x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      life: 0, dur: 0.30 + Math.random() * 0.22,
+      color: i % 2 === 0 ? colorA : colorB,
+      size: 2.2 + Math.random() * 1.4
+    });
+  }
 }
 function _riftBlockFx(boss, hx, hy){
   if(!boss) return;
@@ -7952,24 +7968,16 @@ function _riftBlockFx(boss, hx, hy){
       vy: -38
     });
   }
-  if(state.meleeFx && state.meleeFx.length < fxCap(140)){
-    for(let i = 0; i < 3; i++){
-      const a = Math.random() * Math.PI * 2, sp = 55 + Math.random() * 95;
-      state.meleeFx.push({
-        x: fx, y: fy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-        life: 0, dur: 0.22 + Math.random() * 0.12,
-        color: i === 0 ? '#00f5c4' : '#c084fc', size: 2.0
-      });
-    }
-  }
+  _riftBurst(fx, fy, '#00f5c4', '#c084fc', 3);
 }
 function _riftSpots(boss){
   const out=[];
   for(let i=0;i<600 && out.length<3;i++){
-    const x=60+Math.random()*(W-120), y=60+Math.random()*(H-120);
-    if(state.obstacles.some(o=>circleRectCollide(x,y,30,o))) continue;
-    if(out.some(a=>Math.hypot(a.x-x,a.y-y)<220)) continue;
-    out.push({x,y,charge:0});
+    const x=72+Math.random()*(W-144), y=72+Math.random()*(H-144);
+    if(state.obstacles.some(o=>circleRectCollide(x,y,42,o))) continue;
+    if(boss && Math.hypot(x-boss.x,y-boss.y)<110) continue;
+    if(out.some(a=>Math.hypot(a.x-x,a.y-y)<180)) continue;
+    out.push({x,y,charge:0,done:false,phase:Math.random()*Math.PI*2,active:false,fxT:0});
   }
   return out;
 }
@@ -7980,8 +7988,8 @@ function _riftTick(boss,dt){
       get:()=>hp,
       set:v=>{ if(v>=hp){ hp=v; return; } if(boss._open>0){ hp=Math.max(v,boss._floor); if(hp<1) hp=0; } }});
     Object.defineProperty(boss,'_guard',{value:true});
-    boss._open=0; boss._anchors=_riftSpots(boss);
-    showEventBanner('RIFT SHIELD — Stand on all 3 crystals to break it!','#581c87');
+    boss._open=0; boss._openMax=_RIFT_OPEN_TIME; boss._anchors=_riftSpots(boss);
+    showEventBanner('RIFT SHIELD — Charge all 3 crystals to break it!','#581c87');
   }
   if((boss._shieldFlash||0)>0) boss._shieldFlash=Math.max(0,boss._shieldFlash-dt);
   if(boss._introTimer>0) return;
@@ -7989,32 +7997,254 @@ function _riftTick(boss,dt){
     boss._open-=dt;
     if(boss._open<=0 || boss.hp<=boss._floor){
       boss._open=0; boss._anchors=_riftSpots(boss);
+      _riftBurst(boss.x, boss.y, '#c084fc', '#a855f7', 12);
       showEventBanner('Shield restored — charge the crystals again','#581c87');
     }
     return;
   }
   const p=state.player;
-  for(const a of boss._anchors) if(Math.hypot(p.x-a.x,p.y-a.y)<40) a.charge=Math.min(1,a.charge+dt/1.8);
-  if(boss._anchors.every(a=>a.charge>=1)){
-    boss._open=10; boss._floor=Math.max(0,boss.hp-boss.maxHp/3); boss._anchors=[];
-    showEventBanner('SHIELD BROKEN — hit it now! (10s)','#0f766e');
+  for(const a of boss._anchors){
+    const inside = !a.done && Math.hypot(p.x-a.x,p.y-a.y)<_RIFT_RADIUS;
+    a.active = inside;
+    if(inside){
+      a.charge=Math.min(1,a.charge+dt/_RIFT_CHARGE_TIME);
+      a.fxT=(a.fxT||0)+dt;
+      if(a.fxT>=0.09 && state.meleeFx && state.meleeFx.length < fxCap(140)){
+        a.fxT=0;
+        const sa=Math.random()*Math.PI*2;
+        state.meleeFx.push({
+          x:a.x+Math.cos(sa)*(_RIFT_RADIUS*0.65), y:a.y+Math.sin(sa)*(_RIFT_RADIUS*0.65),
+          vx:(Math.random()-0.5)*22, vy:-45-Math.random()*40,
+          life:0, dur:0.35, color:Math.random()<0.6?'#00f5c4':'#e9d5ff', size:2.1
+        });
+      }
+      if(a.charge>=1 && !a.done){
+        a.done=true; a.active=false;
+        _riftBurst(a.x, a.y, '#00f5c4', '#ffffff', 12);
+        const doneCount = boss._anchors.filter(k=>k.done).length;
+        if(doneCount < boss._anchors.length && state.damageNumbers){
+          const _dnCap = fxCap(24);
+          if(state.damageNumbers.length >= _dnCap) state.damageNumbers.splice(0, state.damageNumbers.length - _dnCap + 1);
+          state.damageNumbers.push({
+            x: a.x, y: a.y - 26,
+            dmg: `${doneCount}/${boss._anchors.length} CHARGED`,
+            rgb: '94,234,212',
+            life: 0, dur: 1.0, vy: -36
+          });
+        }
+      }
+    }
+  }
+  if(boss._anchors.length && boss._anchors.every(a=>a.charge>=1)){
+    boss._open=_RIFT_OPEN_TIME; boss._openMax=_RIFT_OPEN_TIME;
+    boss._floor=Math.max(0,boss.hp-boss.maxHp*_RIFT_BREAK_FRAC);
+    boss._anchors=[];
+    _riftBurst(boss.x, boss.y, '#00f5c4', '#c084fc', 18);
+    if(state.explosions) state.explosions.push({x:boss.x,y:boss.y,r:0,maxR:boss.size+90,life:0,dur:0.45,color:'blue',fromBoss:true});
+    try{ playExplosionSound(); }catch(e){}
+    showEventBanner(`SHIELD BROKEN — hit it now! (${_RIFT_OPEN_TIME}s)`,'#0f766e');
   }
 }
 function _riftDraw(boss){
   if(!boss._guard) return;
-  ctx.save(); ctx.lineWidth=4;
-  for(const a of boss._anchors){
-    ctx.strokeStyle='rgba(168,85,247,0.5)'; ctx.beginPath(); ctx.arc(a.x,a.y,40,0,7); ctx.stroke();
-    ctx.strokeStyle='#00f5c4'; ctx.beginPath(); ctx.arc(a.x,a.y,40,-1.57,-1.57+a.charge*6.283); ctx.stroke();
-    ctx.fillStyle=a.charge>=1?'#00f5c4':'#a855f7'; ctx.beginPath();
-    ctx.moveTo(a.x,a.y-20); ctx.lineTo(a.x+11,a.y); ctx.lineTo(a.x,a.y+20); ctx.lineTo(a.x-11,a.y); ctx.fill();
+  const t = performance.now() * 0.001;
+  ctx.save();
+
+  // Energy tether beams from uncharged crystals -> boss shield
+  if(!(boss._open > 0)){
+    for(const a of boss._anchors){
+      if(a.done) continue;
+      const pulse = 0.55 + 0.45 * Math.sin(t * 5 + (a.phase || 0));
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = `rgba(168,85,247,${0.14 + 0.08 * pulse})`;
+      ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(boss.x, boss.y); ctx.stroke();
+      ctx.strokeStyle = a.active ? `rgba(0,245,196,${0.65 + 0.25 * pulse})` : `rgba(216,180,254,${0.42 + 0.28 * pulse})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 8]);
+      ctx.lineDashOffset = -t * 70;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(boss.x, boss.y); ctx.stroke();
+      ctx.restore();
+    }
   }
-  if(!(boss._open>0)){
+
+  // Faceted alien rift crystals + rune pedestals
+  for(const a of boss._anchors){
+    const ph = a.phase || 0;
+    const ch = a.charge || 0;
+    const done = !!a.done;
+    const act = !!a.active;
+    const pulse = 0.5 + 0.5 * Math.sin(t * (act ? 7.5 : 3.2) + ph);
+    const bob = Math.sin(t * 2.6 + ph) * 3.5;
+
+    // Ground glow aura
+    const aura = ctx.createRadialGradient(a.x, a.y, 4, a.x, a.y, _RIFT_RADIUS + 10);
+    if(done){
+      aura.addColorStop(0, 'rgba(0,245,196,0.34)');
+      aura.addColorStop(0.6, 'rgba(0,245,196,0.10)');
+      aura.addColorStop(1, 'rgba(0,245,196,0)');
+    } else if(act){
+      aura.addColorStop(0, 'rgba(0,245,196,0.32)');
+      aura.addColorStop(0.55, 'rgba(168,85,247,0.20)');
+      aura.addColorStop(1, 'rgba(168,85,247,0)');
+    } else {
+      aura.addColorStop(0, `rgba(192,132,252,${0.26 + 0.10 * pulse})`);
+      aura.addColorStop(0.55, 'rgba(126,34,206,0.14)');
+      aura.addColorStop(1, 'rgba(88,28,135,0)');
+    }
+    ctx.fillStyle = aura;
+    ctx.beginPath(); ctx.arc(a.x, a.y, _RIFT_RADIUS + 10, 0, Math.PI * 2); ctx.fill();
+
+    // Base pedestal ring
+    ctx.strokeStyle = done ? 'rgba(0,245,196,0.65)' : (act ? 'rgba(0,245,196,0.55)' : 'rgba(192,132,252,0.45)');
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(a.x, a.y, _RIFT_RADIUS, 0, Math.PI * 2); ctx.stroke();
+
+    // Rotating dashed outer rune ring
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.rotate(t * (done ? 0.5 : (act ? 1.8 : 0.7)) + ph);
+    ctx.strokeStyle = done ? 'rgba(94,234,212,0.55)' : 'rgba(216,180,254,0.40)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([7, 9]);
+    ctx.beginPath(); ctx.arc(0, 0, _RIFT_RADIUS - 8, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Inner hexagonal rune plate
+    ctx.strokeStyle = done ? 'rgba(0,245,196,0.45)' : 'rgba(168,85,247,0.38)';
+    ctx.fillStyle = done ? 'rgba(15,118,110,0.18)' : 'rgba(59,7,100,0.22)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for(let i = 0; i < 6; i++){
+      const ha = (i / 6) * Math.PI * 2;
+      const hr = 24;
+      if(i === 0) ctx.moveTo(Math.cos(ha)*hr, Math.sin(ha)*hr);
+      else ctx.lineTo(Math.cos(ha)*hr, Math.sin(ha)*hr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    // Charge progress arc
+    if(ch > 0){
+      ctx.strokeStyle = done ? '#5eead4' : '#00f5c4';
+      ctx.lineWidth = act ? 5.5 : 4.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, _RIFT_RADIUS, -Math.PI / 2, -Math.PI / 2 + ch * Math.PI * 2);
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
+
+    // Grounded elliptical shadow under floating crystal
+    const shScale = 1 - (bob + 3.5) * 0.03;
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.beginPath();
+    ctx.ellipse(a.x, a.y + 18, 12 * shScale, 5 * shScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Orbiting mini crystal shards
+    for(let s = 0; s < 2; s++){
+      const sa = t * (done ? 2.8 : (act ? 4.4 : 1.7)) + ph + s * Math.PI;
+      const sx = a.x + Math.cos(sa) * (done ? 22 : 20);
+      const sy = a.y - 3 + bob * 0.6 + Math.sin(sa) * 8;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(sa + 0.6);
+      ctx.fillStyle = done ? '#99f6e4' : (act ? '#5eead4' : '#d8b4fe');
+      ctx.beginPath();
+      ctx.moveTo(0, -5); ctx.lineTo(3, 0); ctx.lineTo(0, 5); ctx.lineTo(-3, 0); ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Multi-faceted 3D crystal prism
+    const cy = a.y - 4 + bob;
+    const cw = 13, chTop = 21, chBot = 17, waist = -2;
+    const cLight = done ? '#99f6e4' : (act ? '#67e8f9' : '#e9d5ff');
+    const cMid   = done ? '#14b8a6' : (act ? '#06b6d4' : '#a855f7');
+    const cDark  = done ? '#0f766e' : (act ? '#155e75' : '#581c87');
+    const cEdge  = done ? '#ccfbf1' : (act ? '#a5f3fc' : '#f3e8ff');
+    // Left upper facet (lit)
+    ctx.fillStyle = cLight;
+    ctx.beginPath();
+    ctx.moveTo(a.x, cy - chTop); ctx.lineTo(a.x - cw, cy + waist); ctx.lineTo(a.x - 1, cy + waist + 4); ctx.closePath(); ctx.fill();
+    // Right upper facet (mid)
+    ctx.fillStyle = cMid;
+    ctx.beginPath();
+    ctx.moveTo(a.x, cy - chTop); ctx.lineTo(a.x + cw, cy + waist); ctx.lineTo(a.x - 1, cy + waist + 4); ctx.closePath(); ctx.fill();
+    // Left lower facet (mid)
+    ctx.fillStyle = cMid;
+    ctx.beginPath();
+    ctx.moveTo(a.x - cw, cy + waist); ctx.lineTo(a.x, cy + chBot); ctx.lineTo(a.x - 1, cy + waist + 4); ctx.closePath(); ctx.fill();
+    // Right lower facet (dark shadow side)
+    ctx.fillStyle = cDark;
+    ctx.beginPath();
+    ctx.moveTo(a.x + cw, cy + waist); ctx.lineTo(a.x, cy + chBot); ctx.lineTo(a.x - 1, cy + waist + 4); ctx.closePath(); ctx.fill();
+    // Crisp prism outline
+    ctx.strokeStyle = cEdge;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(a.x, cy - chTop); ctx.lineTo(a.x + cw, cy + waist);
+    ctx.lineTo(a.x, cy + chBot); ctx.lineTo(a.x - cw, cy + waist); ctx.closePath(); ctx.stroke();
+    // Center specular core highlight
+    ctx.fillStyle = `rgba(255,255,255,${0.55 + 0.35 * pulse})`;
+    ctx.beginPath();
+    ctx.moveTo(a.x - 1, cy - 12); ctx.lineTo(a.x + 3.2, cy - 1);
+    ctx.lineTo(a.x - 1, cy + 5); ctx.lineTo(a.x - 4.2, cy - 1); ctx.closePath(); ctx.fill();
+
+    // Small crisp status tag beneath crystal
+    if(!done){
+      ctx.font = 'bold 10px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = act ? '#5eead4' : 'rgba(233,213,255,0.88)';
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+      ctx.lineWidth = 2.5;
+      const lbl = act ? `${Math.round(ch * 100)}%` : 'STAND';
+      ctx.strokeText(lbl, a.x, a.y + _RIFT_RADIUS + 14);
+      ctx.fillText(lbl, a.x, a.y + _RIFT_RADIUS + 14);
+    }
+  }
+
+  // Alien Overlord shield dome OR vulnerable window ring
+  if(!(boss._open > 0)){
     const fl = Math.min(1, (boss._shieldFlash || 0) / 0.16);
-    ctx.strokeStyle = fl > 0 ? `rgba(233,213,255,${0.75 + 0.25 * fl})` : '#c084fc';
-    ctx.fillStyle = `rgba(168,85,247,${0.18 + 0.22 * fl})`;
-    ctx.lineWidth = 4 + 3 * fl;
-    ctx.beginPath(); ctx.arc(boss.x,boss.y,boss.size+16,0,7); ctx.fill(); ctx.stroke();
+    const sr = boss.size + 18;
+    const dome = ctx.createRadialGradient(boss.x, boss.y, boss.size * 0.4, boss.x, boss.y, sr + 8);
+    dome.addColorStop(0, `rgba(168,85,247,${0.05 + 0.12 * fl})`);
+    dome.addColorStop(0.75, `rgba(168,85,247,${0.22 + 0.24 * fl})`);
+    dome.addColorStop(1, 'rgba(192,132,252,0)');
+    ctx.fillStyle = dome;
+    ctx.beginPath(); ctx.arc(boss.x, boss.y, sr + 8, 0, Math.PI * 2); ctx.fill();
+
+    // Counter-rotating hex arcs around the shield
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+    ctx.rotate(t * 0.65);
+    ctx.strokeStyle = fl > 0 ? `rgba(243,232,255,${0.85 + 0.15 * fl})` : '#c084fc';
+    ctx.lineWidth = 3.5 + 2.5 * fl;
+    ctx.setLineDash([16, 8]);
+    ctx.beginPath(); ctx.arc(0, 0, sr, 0, Math.PI * 2); ctx.stroke();
+    ctx.rotate(-t * 1.45);
+    ctx.strokeStyle = fl > 0 ? 'rgba(94,234,212,0.8)' : 'rgba(0,245,196,0.45)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 12]);
+    ctx.beginPath(); ctx.arc(0, 0, sr + 6, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  } else {
+    // Vulnerable countdown ring around boss while shield is broken
+    const frac = Math.max(0, Math.min(1, boss._open / (boss._openMax || _RIFT_OPEN_TIME)));
+    ctx.strokeStyle = 'rgba(0,245,196,0.22)';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(boss.x, boss.y, boss.size + 14, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = frac < 0.25 ? '#fbbf24' : '#00f5c4';
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, boss.size + 14, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
   }
   ctx.restore();
 }
@@ -8496,7 +8726,7 @@ function updateBoss(dt){
       }
     }
 
-    if(boss.phase === 3 && boss.hp > 0){
+    if(boss.phase === 3 && boss.hp > 0 && !_riftShielded(boss)){
       boss.hp = Math.min(boss.maxHp, boss.hp + (isAlien ? 95 : 80) * dt);
     }
     boss.x = Math.max(boss.size, Math.min(W - boss.size, boss.x));
