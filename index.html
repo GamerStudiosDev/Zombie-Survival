@@ -851,7 +851,7 @@ Third-Party Music Credits (not covered by the MIT License above):
              children they stack at root level like #slotOverlay/#settingsModal always did. -->
         <button id="startPlayBtn" class="startBig">PLAY</button>
       </div>
-      <div id="menuVersionChip" style="position:absolute;left:50%;transform:translateX(-50%);bottom:10px;background:rgba(8,20,30,0.55);color:#d7e7f5;font-size:10px;font-weight:600;letter-spacing:0.6px;pointer-events:none;padding:2px 10px;border-radius:9px">v2.2.3</div>
+      <div id="menuVersionChip" style="position:absolute;left:50%;transform:translateX(-50%);bottom:10px;background:rgba(8,20,30,0.55);color:#d7e7f5;font-size:10px;font-weight:600;letter-spacing:0.6px;pointer-events:none;padding:2px 10px;border-radius:9px">v2.2.4</div>
     </div>
 
     <div id="perksModal">
@@ -1585,8 +1585,8 @@ buildMapVote();
 /* Build stamp: grep-able version marker. If the workspace ever reverts to an older
    snapshot, comparing this against the newest worklog entry instantly shows the loss,
    and scripts/restore_game.sh recovers from download/backups/ in one step. */
-const GAME_VERSION = 'v2.2.3';
-const GAME_BUILD = '2026-12-21';  /* v2.2.3: Fixed defense HP infusion stacking exploit (max HP bonus now granted once per defense), removed fire-during-reload / infinite-ammo exploit (reload now requires an empty magazine and blocks firing while reloading; Shotgun/Bazooka/Rocket Launcher/Railgun/Flamethrower reload times cut in half to compensate), fixed post-victory save/resume re-spawning the final boss and re-awarding its rewards (finished runs are flagged and continue into Endless+). (v2.2.2: Boss music rework — replaced third-party Apex boss track with original 108 BPM C Phrygian industrial synth theme "REDLINE", updated MIT license & music credits. (v2.2.1: Audio bug fixes — truncated flamethrower loop crossfade, stale flame stream cleanup, 250ms ignition retrigger guard, removed duplicate game-over sting call. v2.2.0: Persistent breakable/upgradable/targetable turrets & traps with glow tiers; throwable-defense elemental infusion; Alien Overlord boss + storm weather; Move Speed/Stamina & Engineering perks; Dodge Dash + chargeable melee; full mobile twin-stick HUD.) */
+const GAME_VERSION = 'v2.2.4';
+const GAME_BUILD = '2026-12-21';  /* v2.2.4: Added Alien Overlord Rift Shield (charge 3 crystals to break for 10s, up to 1/3 maxHp per break) with SHIELDED floating text, barrier sparks, and shield-ring flash on blocked hits (no fake damage numbers or damageDealt). (v2.2.3: Fixed defense HP infusion stacking exploit, removed fire-during-reload / infinite-ammo exploit with halved reload times for Shotgun/Bazooka/Rocket Launcher/Railgun/Flamethrower, fixed post-victory save/resume exploit. v2.2.2: Boss music rework — replaced third-party Apex boss track with original 108 BPM C Phrygian industrial synth theme "REDLINE", updated MIT license & music credits. v2.2.1: Audio bug fixes — truncated flamethrower loop crossfade, stale flame stream cleanup, 250ms ignition retrigger guard, removed duplicate game-over sting call. v2.2.0: Persistent breakable/upgradable/targetable turrets & traps with glow tiers; throwable-defense elemental infusion; Alien Overlord boss + storm weather; Move Speed/Stamina & Engineering perks; Dodge Dash + chargeable melee; full mobile twin-stick HUD.) */
 const SETTINGS_DEFAULTS = {
   volume: 70,
   musicVolume: 70,
@@ -4120,6 +4120,10 @@ function applyMeleeHit(w, z, dmgMult){
 function applyMeleeToBoss(w, dmgMult, targetBoss){
   const boss = targetBoss || state.boss;
   if(!boss || boss.hp <= 0 || (boss._introTimer || 0) > 0) return false;
+  if(_riftShielded(boss)){
+    _riftBlockFx(boss, boss.x, boss.y);
+    return true;
+  }
   let mult = dmgMult || 1.0;
   if(w && w.name === 'Machete'){
     mult *= 2.0; // Starter melee boost vs The Apex (130 -> 260 dmg)
@@ -5333,6 +5337,10 @@ function updateThrowables(dt){
     }
     for(const b of getLiveBosses()){
       if((b._introTimer || 0) <= 0 && Math.hypot(b.x-f.x, b.y-f.y) <= f.r + (b.size||40)*0.7){
+        if(_riftShielded(b)){
+          _riftBlockFx(b, f.x, f.y);
+          continue;
+        }
         const bdps = f.dps * 0.45 * dt;
         b.hp -= bdps;
         state.stats.damageDealt += bdps;
@@ -7099,6 +7107,10 @@ function fireRailgunRay(px, py, angle, dmg, tier){
       if((b._introTimer || 0) > 0) continue;
       const _rb = b.size + 8 + _railPad;
       if(_segPointDistSq(px, py, ex, ey, b.x, b.y) <= _rb * _rb){
+        if(_riftShielded(b)){
+          _riftBlockFx(b, b.x, b.y);
+          continue;
+        }
         const dealt = Math.round(dmg * 1.15);
         b.hp -= dealt;
         if(b.type === 'AlienOverlord' && typeof disruptAlienCannonAdapt === 'function') disruptAlienCannonAdapt(b, 0.28);
@@ -7225,9 +7237,14 @@ function updateTurrets(dt){
       const c = picks[pi];
       const tgt = c.obj;
       if(!tgt || tgt.hp <= 0) continue;
+      const _tgtShielded = c.isBoss && _riftShielded(tgt);
       const dealt = perTargetDps * dt;
-      tgt.hp -= dealt;
-      state.stats.damageDealt += dealt;
+      if(_tgtShielded){
+        _riftBlockFx(tgt, tgt.x, tgt.y);
+      } else {
+        tgt.hp -= dealt;
+        state.stats.damageDealt += dealt;
+      }
       if(emitFx){
         if(!state.turretTracers) state.turretTracers = [];
         const ang = Math.atan2(tgt.y - T.y, tgt.x - T.x);
@@ -7236,18 +7253,20 @@ function updateTurrets(dt){
           x2: tgt.x, y2: tgt.y, tier: T.tier, mod: T.mod || null, life: 0, dur: 0.09
         });
       }
-      if(T.mod === 'molotov'){
-        tgt._burnT = Math.max(tgt._burnT || 0, 2.0);
-        tgt._burnDps = Math.max(tgt._burnDps || 0, c.isBoss ? 14 : 18);
-      } else if(T.mod === 'cryo'){
-        tgt._cryoT = Math.max(tgt._cryoT || 0, 1.4);
-      } else if(T.mod === 'frag' && pi === 0 && T._fragCd <= 0 && !didFragBlast){
-        didFragBlast = true; T._fragCd = 0.45;
-        damageZombiesAoE(tgt.x, tgt.y, 52, Math.round(22 * engDmg), true);
-        state.explosions.push({ x: tgt.x, y: tgt.y, r: 0, maxR: 32, life: 0, dur: 0.28 });
+      if(!_tgtShielded){
+        if(T.mod === 'molotov'){
+          tgt._burnT = Math.max(tgt._burnT || 0, 2.0);
+          tgt._burnDps = Math.max(tgt._burnDps || 0, c.isBoss ? 14 : 18);
+        } else if(T.mod === 'cryo'){
+          tgt._cryoT = Math.max(tgt._cryoT || 0, 1.4);
+        } else if(T.mod === 'frag' && pi === 0 && T._fragCd <= 0 && !didFragBlast){
+          didFragBlast = true; T._fragCd = 0.45;
+          damageZombiesAoE(tgt.x, tgt.y, 52, Math.round(22 * engDmg), true);
+          state.explosions.push({ x: tgt.x, y: tgt.y, r: 0, maxR: 32, life: 0, dur: 0.28 });
+        }
       }
       try{ playTurretFireSound(); }catch(e){}
-      if(_settings.damageNumbers && Math.random() < 0.06){
+      if(!_tgtShielded && _settings.damageNumbers && Math.random() < 0.06){
         spawnDamageNumber(tgt.x, tgt.y - (tgt.size || 20), Math.max(1, Math.round(perTargetDps * 0.15)));
       }
       if(!c.isBoss){
@@ -7347,9 +7366,13 @@ function updateTraps(dt){
           b._spikeTick = (b._spikeTick||0) - dt;
           if(b._spikeTick <= 0){
             b._spikeTick = 0.33;
-            const bDmg = Math.round(40 * tierDmg);
-            b.hp -= bDmg; t._blood = 1;
-            if(_settings.damageNumbers) spawnDamageNumber(b.x, b.y-b.size, bDmg);
+            if(_riftShielded(b)){
+              _riftBlockFx(b, t.x, t.y);
+            } else {
+              const bDmg = Math.round(40 * tierDmg);
+              b.hp -= bDmg; t._blood = 1;
+              if(_settings.damageNumbers) spawnDamageNumber(b.x, b.y-b.size, bDmg);
+            }
           }
         }
       }
@@ -7373,10 +7396,14 @@ function updateTraps(dt){
           try{ playMeleeImpact(true); }catch(e){}
           state.screenShake = Math.max(state.screenShake, 6);
           if(isBoss){
-            const bd = Math.round(110 * tierDmg);
-            victim.hp -= bd; victim._bearHold = 1.1;
-            if(_settings.damageNumbers) spawnDamageNumber(victim.x, victim.y-victim.size, bd);
-            state.stats.damageDealt += bd;
+            if(_riftShielded(victim)){
+              _riftBlockFx(victim, victim.x, victim.y);
+            } else {
+              const bd = Math.round(110 * tierDmg);
+              victim.hp -= bd; victim._bearHold = 1.1;
+              if(_settings.damageNumbers) spawnDamageNumber(victim.x, victim.y-victim.size, bd);
+              state.stats.damageDealt += bd;
+            }
             if(checkBossDeaths()) return;
           } else {
             const heavy = victim.type==='Brute'||victim.type==='Tank'||victim.type==='Goliath'||victim.type==='MorgueWalker';
@@ -7412,10 +7439,14 @@ function updateTraps(dt){
             const tgt = picks[pi].z;
             pts.push({ x: tgt.x, y: tgt.y });
             if(picks[pi].isBoss){
-              const dmg = Math.round(85 * tierDmg);
-              tgt.hp -= dmg;
-              state.stats.damageDealt += dmg;
-              if(_settings.damageNumbers) spawnDamageNumber(tgt.x, tgt.y - tgt.size, dmg);
+              if(_riftShielded(tgt)){
+                _riftBlockFx(tgt, tgt.x, tgt.y);
+              } else {
+                const dmg = Math.round(85 * tierDmg);
+                tgt.hp -= dmg;
+                state.stats.damageDealt += dmg;
+                if(_settings.damageNumbers) spawnDamageNumber(tgt.x, tgt.y - tgt.size, dmg);
+              }
             } else {
               const dmg = Math.round((pi === 0 ? 75 : 60) * tierDmg);
               tgt.hp -= dmg;
@@ -7896,6 +7927,98 @@ function checkBossDeaths(){
   return false;
 }
 
+/* ===== ALIEN OVERLORD: RIFT SHIELD ===== */
+function _riftShielded(boss){
+  return !!(boss && boss._guard && !(boss._open > 0));
+}
+function _riftBlockFx(boss, hx, hy){
+  if(!boss) return;
+  boss._shieldFlash = 0.16;
+  const now = performance.now();
+  if(now - (boss._lastRiftBlockAt || 0) < 180) return;
+  boss._lastRiftBlockAt = now;
+  const fx = (hx !== undefined ? hx : boss.x);
+  const fy = (hy !== undefined ? hy : boss.y);
+  if(state.damageNumbers){
+    const _dnCap = fxCap(24);
+    if(state.damageNumbers.length >= _dnCap) state.damageNumbers.splice(0, state.damageNumbers.length - _dnCap + 1);
+    state.damageNumbers.push({
+      x: boss.x + (Math.random() - 0.5) * 24,
+      y: boss.y - boss.size - 4,
+      dmg: 'SHIELDED',
+      rgb: '216,180,254',
+      life: 0,
+      dur: 0.75,
+      vy: -38
+    });
+  }
+  if(state.meleeFx && state.meleeFx.length < fxCap(140)){
+    for(let i = 0; i < 3; i++){
+      const a = Math.random() * Math.PI * 2, sp = 55 + Math.random() * 95;
+      state.meleeFx.push({
+        x: fx, y: fy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: 0, dur: 0.22 + Math.random() * 0.12,
+        color: i === 0 ? '#00f5c4' : '#c084fc', size: 2.0
+      });
+    }
+  }
+}
+function _riftSpots(boss){
+  const out=[];
+  for(let i=0;i<600 && out.length<3;i++){
+    const x=60+Math.random()*(W-120), y=60+Math.random()*(H-120);
+    if(state.obstacles.some(o=>circleRectCollide(x,y,30,o))) continue;
+    if(out.some(a=>Math.hypot(a.x-x,a.y-y)<220)) continue;
+    out.push({x,y,charge:0});
+  }
+  return out;
+}
+function _riftTick(boss,dt){
+  if(!boss._guard){
+    let hp=boss.hp;
+    Object.defineProperty(boss,'hp',{enumerable:true,configurable:true,
+      get:()=>hp,
+      set:v=>{ if(v>=hp){ hp=v; return; } if(boss._open>0){ hp=Math.max(v,boss._floor); if(hp<1) hp=0; } }});
+    Object.defineProperty(boss,'_guard',{value:true});
+    boss._open=0; boss._anchors=_riftSpots(boss);
+    showEventBanner('RIFT SHIELD — Stand on all 3 crystals to break it!','#581c87');
+  }
+  if((boss._shieldFlash||0)>0) boss._shieldFlash=Math.max(0,boss._shieldFlash-dt);
+  if(boss._introTimer>0) return;
+  if(boss._open>0){
+    boss._open-=dt;
+    if(boss._open<=0 || boss.hp<=boss._floor){
+      boss._open=0; boss._anchors=_riftSpots(boss);
+      showEventBanner('Shield restored — charge the crystals again','#581c87');
+    }
+    return;
+  }
+  const p=state.player;
+  for(const a of boss._anchors) if(Math.hypot(p.x-a.x,p.y-a.y)<40) a.charge=Math.min(1,a.charge+dt/1.8);
+  if(boss._anchors.every(a=>a.charge>=1)){
+    boss._open=10; boss._floor=Math.max(0,boss.hp-boss.maxHp/3); boss._anchors=[];
+    showEventBanner('SHIELD BROKEN — hit it now! (10s)','#0f766e');
+  }
+}
+function _riftDraw(boss){
+  if(!boss._guard) return;
+  ctx.save(); ctx.lineWidth=4;
+  for(const a of boss._anchors){
+    ctx.strokeStyle='rgba(168,85,247,0.5)'; ctx.beginPath(); ctx.arc(a.x,a.y,40,0,7); ctx.stroke();
+    ctx.strokeStyle='#00f5c4'; ctx.beginPath(); ctx.arc(a.x,a.y,40,-1.57,-1.57+a.charge*6.283); ctx.stroke();
+    ctx.fillStyle=a.charge>=1?'#00f5c4':'#a855f7'; ctx.beginPath();
+    ctx.moveTo(a.x,a.y-20); ctx.lineTo(a.x+11,a.y); ctx.lineTo(a.x,a.y+20); ctx.lineTo(a.x-11,a.y); ctx.fill();
+  }
+  if(!(boss._open>0)){
+    const fl = Math.min(1, (boss._shieldFlash || 0) / 0.16);
+    ctx.strokeStyle = fl > 0 ? `rgba(233,213,255,${0.75 + 0.25 * fl})` : '#c084fc';
+    ctx.fillStyle = `rgba(168,85,247,${0.18 + 0.22 * fl})`;
+    ctx.lineWidth = 4 + 3 * fl;
+    ctx.beginPath(); ctx.arc(boss.x,boss.y,boss.size+16,0,7); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function updateBoss(dt){
   const bosses = getAllBosses();
   if(!bosses.length) return;
@@ -7904,6 +8027,7 @@ function updateBoss(dt){
   for(const boss of bosses){
     const cfg = BOSS_TYPES[boss.type] || BOSS_TYPES.Apex;
     const isAlien = boss.type === 'AlienOverlord';
+    if(isAlien) _riftTick(boss, dt);
     if(boss._introTimer > 0){
       boss._introTimer -= dt;
       boss.y = Math.min(H / 3, boss.y + 30 * dt);
@@ -8387,6 +8511,10 @@ function updateBoss(dt){
         if(b.isFlame){
           if(b._hitBosses && b._hitBosses.includes(boss)) continue;
           if(b._hitBosses) b._hitBosses.push(boss);
+          if(_riftShielded(boss)){
+            _riftBlockFx(boss, b.x, b.y);
+            continue;
+          }
           const dealt = Math.round(b.damage * 1.1);
           boss.hp -= dealt;
           if(isAlien) disruptAlienCannonAdapt(boss, 0.025);
@@ -8396,40 +8524,44 @@ function updateBoss(dt){
           if(_settings.damageNumbers && Math.random() < 0.35) spawnDamageNumber(boss.x, boss.y - boss.size, dealt);
           continue;
         }
-        let dmgMult = 1.0;
-        let _adaptedLabel = false;
-        if(b.weapon === 'Pistol'){
-          dmgMult = 5.0;
-        } else if(b.weapon === 'AK-47'){
-          dmgMult = 1.75;
-        } else if(b.weapon === 'Rifle'){
-          dmgMult = 1.35;
-        } else if(b.weapon === 'Shotgun'){
-          dmgMult = 1.3;
-        } else if(b.explosive || b.weapon === 'Cannon' || b.weapon === 'Bazooka' || b.weapon === 'Rocket Launcher'){
-          dmgMult = 0.4;
-          if(isAlien){
-            if(b.weapon === 'Cannon'){
-              applyAlienCannonAdaptHit(boss, 'direct');
-              const ad = boss._cannonAdapt || 0;
-              dmgMult *= (1 - 0.88 * ad);
-              if(ad >= 0.40) _adaptedLabel = true;
-            } else {
-              dmgMult *= (1 - 0.45 * (boss._cannonAdapt || 0));
+        if(_riftShielded(boss)){
+          _riftBlockFx(boss, b.x, b.y);
+        } else {
+          let dmgMult = 1.0;
+          let _adaptedLabel = false;
+          if(b.weapon === 'Pistol'){
+            dmgMult = 5.0;
+          } else if(b.weapon === 'AK-47'){
+            dmgMult = 1.75;
+          } else if(b.weapon === 'Rifle'){
+            dmgMult = 1.35;
+          } else if(b.weapon === 'Shotgun'){
+            dmgMult = 1.3;
+          } else if(b.explosive || b.weapon === 'Cannon' || b.weapon === 'Bazooka' || b.weapon === 'Rocket Launcher'){
+            dmgMult = 0.4;
+            if(isAlien){
+              if(b.weapon === 'Cannon'){
+                applyAlienCannonAdaptHit(boss, 'direct');
+                const ad = boss._cannonAdapt || 0;
+                dmgMult *= (1 - 0.88 * ad);
+                if(ad >= 0.40) _adaptedLabel = true;
+              } else {
+                dmgMult *= (1 - 0.45 * (boss._cannonAdapt || 0));
+              }
             }
           }
-        }
-        if(isAlien && !b.explosive && b.weapon !== 'Cannon'){
-          disruptAlienCannonAdapt(boss, b.weapon === 'Shotgun' ? 0.018 : 0.035);
-        }
-        const dealt = Math.max(1, Math.round(b.damage * dmgMult));
-        boss.hp -= dealt;
-        state.stats.hits++; state.stats.damageDealt += dealt;
-        if(_settings.damageNumbers){
-          if(_adaptedLabel){
-            state.damageNumbers.push({ x: boss.x + (Math.random()-0.5)*20, y: boss.y - boss.size, dmg: dealt + ' ADAPTED', life: 0, dur: 0.9, vy: -42 });
-          } else {
-            spawnDamageNumber(boss.x, boss.y-boss.size, dealt);
+          if(isAlien && !b.explosive && b.weapon !== 'Cannon'){
+            disruptAlienCannonAdapt(boss, b.weapon === 'Shotgun' ? 0.018 : 0.035);
+          }
+          const dealt = Math.max(1, Math.round(b.damage * dmgMult));
+          boss.hp -= dealt;
+          state.stats.hits++; state.stats.damageDealt += dealt;
+          if(_settings.damageNumbers){
+            if(_adaptedLabel){
+              state.damageNumbers.push({ x: boss.x + (Math.random()-0.5)*20, y: boss.y - boss.size, dmg: dealt + ' ADAPTED', life: 0, dur: 0.9, vy: -42 });
+            } else {
+              spawnDamageNumber(boss.x, boss.y-boss.size, dealt);
+            }
           }
         }
         if(b.explosive){
@@ -8463,12 +8595,16 @@ function updateBoss(dt){
       ex._hitBossIds = ex._hitBossIds || [];
       if(ex._hitBossIds.includes(boss)) continue;
       if(Math.hypot(ex.x - boss.x, ex.y - boss.y) < 75 + boss.size){
-        let exDmg = 100;
-        if(isAlien && (ex.fromCannon || ex.color === 'blue')){
-          applyAlienCannonAdaptHit(boss, 'splash');
-          exDmg = Math.max(8, Math.round(100 * (1 - 0.88 * (boss._cannonAdapt || 0))));
+        if(_riftShielded(boss)){
+          _riftBlockFx(boss, ex.x, ex.y);
+        } else {
+          let exDmg = 100;
+          if(isAlien && (ex.fromCannon || ex.color === 'blue')){
+            applyAlienCannonAdaptHit(boss, 'splash');
+            exDmg = Math.max(8, Math.round(100 * (1 - 0.88 * (boss._cannonAdapt || 0))));
+          }
+          boss.hp -= exDmg; if(_settings.damageNumbers) spawnDamageNumber(boss.x, boss.y-boss.size, exDmg);
         }
-        boss.hp -= exDmg; if(_settings.damageNumbers) spawnDamageNumber(boss.x, boss.y-boss.size, exDmg);
         ex._hitBossIds.push(boss);
       }
     }
@@ -8487,6 +8623,7 @@ function renderBoss(){
   for(const boss of bosses){
     const cfg = BOSS_TYPES[boss.type] || BOSS_TYPES.Apex;
     const isAlien = boss.type === 'AlienOverlord';
+    if(isAlien) _riftDraw(boss);
     totalHp += Math.max(0, boss.hp);
     totalMax += Math.max(1, boss.maxHp);
     if(boss.phase > maxPhase) maxPhase = boss.phase;
@@ -13561,7 +13698,7 @@ function render(){
     ctx.textAlign = 'center';
     for(const dn of state.damageNumbers){
       const alpha = 1 - (dn.life / dn.dur);
-      ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+      ctx.fillStyle = `rgba(${dn.rgb || '255,255,255'},${alpha})`;
       ctx.strokeStyle = `rgba(0,0,0,${alpha*0.7})`;
       ctx.lineWidth = 2;
       ctx.strokeText(dn.dmg, dn.x, dn.y);

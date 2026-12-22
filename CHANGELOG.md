@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.2.4 (2026-12-22)
+
+- Added the Alien Overlord Rift Shield. While the shield is up the boss takes no damage; stand on all 3 rift crystals to break it for 10 seconds, and each break lets you deal up to 1/3 of the boss's max HP.
+- Blocked hits now show a "SHIELDED" floating label, barrier sparks, and a shield-ring flash, without fake damage numbers or damageDealt.
+
 ## v2.2.3 (2026-12-21)
 
 - Fixed the defense elemental infusion stacking exploit: the +15% max HP bonus is now granted only once per defense (later throwables only swap the element).
