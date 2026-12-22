@@ -40,4 +40,6 @@ MIT License. See [LICENSE](LICENSE).
 ## Music
 
 - **"REDLINE"**: original in-code Web Audio industrial synth boss theme (108 BPM), covered by the MIT License.
-- **Third-party music credit (NOT covered by the MIT License):** "Cataclysm" by vesurion, used for the Alien Overlord boss.
+**Third-party music notice (NOT covered by the MIT License):**
+
+"Cataclysm" by vesurion is used with permission for the Alien Overlord boss fight. It is NOT covered by the MIT License, including the copy of the track embedded in the game's HTML file. All rights remain with vesurion; contact vesurion before reusing it.
