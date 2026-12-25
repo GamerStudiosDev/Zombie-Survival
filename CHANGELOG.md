@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.2.5 (2026-12-25)
+
+- Added an early-reload sound: pressing `R` with rounds still in the magazine plays a short click/clack/rattle instead of doing nothing. The reload itself still only starts on an empty magazine.
+
 ## v2.2.4 (2026-12-22)
 
 - Added the Alien Overlord Rift Shield. While the shield is up the boss takes no damage; stand on all 3 rift crystals to break it for 10 seconds, and each break lets you deal up to 1/3 of the boss's max HP.

@@ -2,7 +2,7 @@
 
 A free top-down browser zombie survival shooter with teams, inventory, turrets, perks, quests, and intense boss fights.
 
-**Current version:** v2.2.4 (build 2026-12-21)
+**Current version:** v2.2.5 (build 2026-12-25)
 
 ## Features
 
